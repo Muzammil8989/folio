@@ -4,7 +4,7 @@ import { useThemeColors } from '@/hooks/use-theme-colors';
 import { Ionicons } from '@expo/vector-icons';
 import React, { memo } from 'react';
 import { View } from 'react-native';
-import { ASSET_TYPE_ICONS, formatPct, formatPrice, formatQuantity, formatSigned, unitLabel, type HoldingSummary } from '../utils';
+import { ASSET_TYPE_ICONS, directionGlyph, formatPct, formatPrice, formatQuantity, formatSigned, unitLabel, type HoldingSummary } from '../utils';
 
 interface HoldingRowProps {
     summary: HoldingSummary;
@@ -34,7 +34,7 @@ export const HoldingRow = memo(function HoldingRow({ summary: s, color, fmt, sym
             accessibilityRole="button"
             accessibilityLabel={`${h.name}. ${detail}. Value ${value}. Total return ${formatSigned(s.totalReturn, fmt)}, ${formatPct(s.totalReturnPct)}`}
             className={`flex-row items-center py-3.5 ${ruled ? 'border-b border-divider dark:border-dark-divider' : ''}`}
-            style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+            style={({ pressed }) => (pressed ? { backgroundColor: colors.backgroundAlt } : undefined)}
         >
             <View
                 className="w-10 h-10 rounded-full items-center justify-center mr-3"
@@ -43,7 +43,7 @@ export const HoldingRow = memo(function HoldingRow({ summary: s, color, fmt, sym
                 <Ionicons name={ASSET_TYPE_ICONS[h.asset_type]} size={17} color={colors.textSecondary} />
             </View>
             <View className="flex-1 mr-3">
-                <ThemedText type="label" numberOfLines={1}>
+                <ThemedText type="defaultSemiBold" className="text-[15px] leading-5" numberOfLines={1}>
                     {h.name}
                     {!!h.symbol && <ThemedText type="caption">{`  ${h.symbol}`}</ThemedText>}
                 </ThemedText>
@@ -52,7 +52,7 @@ export const HoldingRow = memo(function HoldingRow({ summary: s, color, fmt, sym
             <View className="items-end">
                 <ThemedText type="figure" numberOfLines={1}>{value}</ThemedText>
                 <ThemedText type="figure" className="text-xs" style={{ color: returnColor }} numberOfLines={1}>
-                    {up ? '▲' : '▼'} {formatSigned(s.totalReturn, fmt)} · {formatPct(s.totalReturnPct)}
+                    {directionGlyph(s.totalReturn)} {formatSigned(s.totalReturn, fmt)} · {formatPct(s.totalReturnPct)}
                 </ThemedText>
             </View>
         </Pressable>

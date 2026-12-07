@@ -13,7 +13,7 @@ import * as q from '@/lib/db/queries';
 import { toISODateString } from '@/lib/utils/date';
 import { renderWithProviders, runInteractionsImmediately } from '@/tests/helpers/render-with-providers';
 import { createTestDb, TestDb } from '@/tests/helpers/test-db';
-import { screen } from '@testing-library/react-native';
+import { fireEvent, screen } from '@testing-library/react-native';
 import React from 'react';
 
 let db: TestDb;
@@ -60,14 +60,21 @@ describe('Overview', () => {
     expect((await screen.findAllByLabelText('Settings')).length).toBe(2);
   });
 
-  it('pins a band with the name and balance to the top while scrolling', async () => {
+  it('greets by first name and pins the balance band to the top while scrolling', async () => {
     await q.updateAccount(accountId, { balance: 1000 });
     await renderWithProviders(<OverviewScreen />);
     const band = await screen.findByLabelText('Current Balance: $1,000.00');
     expect(band).toBeTruthy();
-    expect(screen.getByText('Test')).toBeTruthy(); // first name in the band
+    expect(screen.getByText(/, Test$/)).toBeTruthy(); // first name in the greeting
     const scroller = screen.UNSAFE_root.findAll((n: { props?: { stickyHeaderIndices?: unknown } }) => Array.isArray(n.props?.stickyHeaderIndices))[0];
     expect(scroller.props.stickyHeaderIndices).toEqual([1]);
+  });
+
+  it('opens the details sheet when a recent transaction is tapped', async () => {
+    await add('expense', 12.5, day(0), 'Coffee beans');
+    await renderWithProviders(<OverviewScreen />);
+    fireEvent.press(await screen.findByLabelText(/Coffee beans/));
+    expect(await screen.findByLabelText('Delete transaction')).toBeTruthy();
   });
 });
 

@@ -83,7 +83,10 @@ Add or update tests for any behaviour you change. Tests live in `__tests__/`, wi
 
 - **Routes vs features:** files in `app/` are routes only. They compose components from `features/<domain>/`.
 - **Imports:** import feature code by deep path, such as `@/features/loans/hooks/use-loans`. Do not add barrel (`index.ts`) files to feature folders.
-- **Shared UI:** reusable components go in `components/common` and are imported from `@/components/common`.
+- **Shared UI:** reusable components go in `components/common` and are imported from `@/components/common`. Use what is there before writing your own: `TextField` for inputs, `FieldButton` for pickers, `FieldError` for validation messages, `SegmentedControl` for tabs and filters, `ProgressBar`, `StatusBadge`, `Section` and `BottomSheet`.
+- **Design:** money uses `ThemedText type="figure"` (aligned digits); copy is in sentence case; colours come from semantic tokens (`income`/`expense` only for money direction, `warning` only for real warnings). Show form validation inline under the field, not as a toast.
+- **Animated views:** NativeWind styles Reanimated's `Animated.View` through `lib/nativewind-interop.ts`. Keep animations short (150–300 ms); Reanimated respects the system Reduce Motion setting.
+- **Security:** store secrets through `@/lib/secure-storage`, never AsyncStorage. Treat route params as untrusted: any screen can be opened by a `folio://` deep link.
 - **Styling:** use NativeWind classes and tokens from `theme/`. Do not hard-code colours.
 - **Types:** TypeScript strict mode is on. Avoid `any`; put shared types in `types/`.
 - **Data:** database access goes through Drizzle in `lib/db`. Schema changes need a migration.

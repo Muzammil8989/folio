@@ -1,5 +1,5 @@
 import { parseAmount } from '@/lib/utils/currency';
-import { AmountInput, AppButton, BottomSheet, BottomSheetRef, FormScrollView, SheetHeader, ThemedText } from '@/components/common';
+import { AmountInput, AppButton, BottomSheet, BottomSheetRef, FieldButton, FieldError, FormScrollView, SegmentedControl, type SegmentOption, SheetHeader, TextField, ThemedText } from '@/components/common';
 import { CalendarPicker, toLocalDateStr } from '@/components/common/calendar-picker';
 import { AccountPicker } from '@/features/transactions/components/account-picker';
 import { useAccounts } from '@/features/accounts/hooks/use-accounts';
@@ -11,13 +11,16 @@ import { toast } from '@/lib/toast';
 import { POPULAR_CURRENCIES } from '@/features/user/services/user-service';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  Keyboard,
-  Pressable,
-  TextInput,
-  View,
-} from 'react-native';
+import { Keyboard, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+type LoanType = 'given' | 'taken';
+type FieldErrors = Partial<Record<'person' | 'amount' | 'account', string>>;
+
+const TYPE_SEGMENTS: readonly SegmentOption<LoanType>[] = [
+  { key: 'given', label: 'Given (I lent)', accessibilityLabel: 'Given: I lent money' },
+  { key: 'taken', label: 'Taken (I borrowed)', accessibilityLabel: 'Taken: I borrowed money' },
+];
 
 interface AddLoanModalProps {
   visible: boolean;
@@ -37,7 +40,7 @@ export function AddLoanModal({ visible, onClose, onSuccess, editingLoan, currenc
 
   const isEditing = !!editingLoan;
 
-  const [loanType, setLoanType] = useState<'given' | 'taken'>('given');
+  const [loanType, setLoanType] = useState<LoanType>('given');
   const [personName, setPersonName] = useState('');
   const [amount, setAmount] = useState('');
   const [selectedAccountId, setSelectedAccountId] = useState<number | null>(null);
@@ -45,15 +48,15 @@ export function AddLoanModal({ visible, onClose, onSuccess, editingLoan, currenc
   const [showDueDate, setShowDueDate] = useState(false);
   const [dueDate, setDueDate] = useState('');
   const [notes, setNotes] = useState('');
+  const [errors, setErrors] = useState<FieldErrors>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showDueDatePicker, setShowDueDatePicker] = useState(false);
   const [showAccountPicker, setShowAccountPicker] = useState(false);
 
-  const accentColor = loanType === 'given' ? colors.warning : colors.info;
-
   useEffect(() => {
     if (visible) {
+      setErrors({});
       if (editingLoan) {
         setLoanType(editingLoan.type);
         setPersonName(editingLoan.person_name);
@@ -87,6 +90,10 @@ export function AddLoanModal({ visible, onClose, onSuccess, editingLoan, currenc
 
   const selectedAccount = accounts.find(a => a.id === selectedAccountId);
 
+  const clearError = (field: keyof FieldErrors) => {
+    setErrors(prev => (prev[field] ? { ...prev, [field]: undefined } : prev));
+  };
+
   const handleClose = () => {
     Keyboard.dismiss();
     setShowDatePicker(false);
@@ -96,10 +103,16 @@ export function AddLoanModal({ visible, onClose, onSuccess, editingLoan, currenc
   };
 
   const handleSubmit = async () => {
-    if (!personName.trim()) { toast.error('Please enter person name'); return; }
     const parsed = parseAmount(amount);
-    if (!amount || isNaN(parsed) || parsed <= 0) { toast.error('Please enter a valid amount'); return; }
-    if (!selectedAccountId) { toast.error('Please select an account'); return; }
+    const next: FieldErrors = {};
+    if (!personName.trim()) next.person = 'Enter a name';
+    if (!amount || isNaN(parsed) || parsed <= 0) next.amount = 'Enter an amount greater than zero';
+    if (!selectedAccountId) next.account = 'Choose an account';
+    if (next.person || next.amount || next.account) {
+      setErrors(next);
+      return;
+    }
+    if (!selectedAccountId) return;
 
     setIsSubmitting(true);
     try {
@@ -147,180 +160,114 @@ export function AddLoanModal({ visible, onClose, onSuccess, editingLoan, currenc
         visible={visible}
         onClose={onClose}
         maxHeight="92%"
-        paddingHorizontal={28}
-        paddingTop={48}
         paddingBottom={insets.bottom + 32}
-        gradientColors={[`${accentColor}18`, `${accentColor}06`, 'transparent']}
         keyboardAvoiding
       >
-        <SheetHeader title={isEditing ? 'Edit Loan' : 'Add Loan'} onClose={handleClose} />
+        <SheetHeader title={isEditing ? 'Edit loan' : 'Add loan'} onClose={handleClose} />
 
-        <FormScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}>
-          {/* Type Toggle (new loans only) */}
+        <FormScrollView errorCount={Object.values(errors).filter(Boolean).length} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}>
+          {/* Type (new loans only) */}
           {!isEditing && (
-            <View
-              className="flex-row mb-6 rounded-xl overflow-hidden"
-              style={{ backgroundColor: colors.tagDefaultBg }}
-            >
-              {(['given', 'taken'] as const).map((t) => {
-                const isActive = loanType === t;
-                const btnColor = t === 'given' ? colors.warning : colors.info;
-                return (
-                  <Pressable
-                    key={t}
-                    onPress={() => setLoanType(t)}
-                    className="flex-1 py-3 items-center rounded-xl"
-                    style={isActive ? { backgroundColor: btnColor } : undefined}
-                  >
-                    <Ionicons
-                      name={t === 'given' ? 'arrow-up-outline' : 'arrow-down-outline'}
-                      size={14}
-                      color={isActive ? colors.textOnPrimary : colors.textMuted}
-                    />
-                    <ThemedText
-                      className="text-sm font-bold mt-0.5"
-                      style={{ color: isActive ? colors.textOnPrimary : colors.textMuted }}
-                    >
-                      {t === 'given' ? 'Given (I lent)' : 'Taken (I borrowed)'}
-                    </ThemedText>
-                  </Pressable>
-                );
-              })}
-            </View>
+            <SegmentedControl options={TYPE_SEGMENTS} value={loanType} onChange={setLoanType} className="mb-6" />
           )}
 
-          {/* Person name */}
-          <View className="mb-5">
-            <ThemedText type="kicker" className="mb-3" style={{ color: colors.textMuted }}>
-              {loanType === 'given' ? 'Given To' : 'Taken From'}
-            </ThemedText>
-            <TextInput
-              value={personName}
-              onChangeText={setPersonName}
-              placeholder={loanType === 'given' ? "Person's name..." : "Who gave you..."}
-              placeholderTextColor={colors.inputPlaceholder}
-              editable={!isEditing}
-              className="px-4 py-3.5 rounded-xl font-semibold"
-              style={{
-                backgroundColor: colors.inputBg,
-                color: isEditing ? colors.textMuted : colors.inputText,
-                fontSize: 16,
-                fontFamily: 'PlusJakartaSans_600SemiBold',
-                borderWidth: 1,
-                borderColor: colors.inputBorder,
-              }}
-            />
-          </View>
+          <TextField
+            label={loanType === 'given' ? 'Given to' : 'Taken from'}
+            value={personName}
+            onChange={v => { setPersonName(v); clearError('person'); }}
+            placeholder={loanType === 'given' ? "Person's name" : 'Who gave you the money'}
+            editable={!isEditing}
+            error={errors.person}
+            autoCapitalize="words"
+          />
 
           {/* Amount */}
           {!isEditing && (
-            <AmountInput
-              value={amount}
-              onChange={setAmount}
-              currencySymbol={currencySymbol}
-              color={accentColor}
-            />
+            <>
+              <AmountInput
+                value={amount}
+                onChange={v => { setAmount(v); clearError('amount'); }}
+                currencySymbol={currencySymbol}
+              />
+              <FieldError message={errors.amount} className="text-center -mt-3 mb-5" />
+            </>
           )}
 
-          {/* Account */}
+          {/* Account & date */}
           {!isEditing && (
-            <View className="mb-5">
-              <ThemedText type="kicker" className="mb-3" style={{ color: colors.textMuted }}>
-                Account
-              </ThemedText>
-              <Pressable
-                onPress={() => setShowAccountPicker(true)}
-                className="flex-row items-center px-4 py-3.5 rounded-xl"
-                style={{ backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.inputBorder }}
-              >
-                <Ionicons name={(selectedAccount?.icon ?? 'card-outline') as never} size={18} color={selectedAccount?.color ?? accentColor} />
-                <ThemedText className="flex-1 ml-3 font-bold" style={{ color: colors.inputText }}>
-                  {selectedAccount?.name ?? 'Select account'}
-                </ThemedText>
-                <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-              </Pressable>
+            <View className="flex-row gap-3 mb-5">
+              <View className="flex-1">
+                <ThemedText type="kicker" className="mb-2">Account</ThemedText>
+                <FieldButton
+                  onPress={() => setShowAccountPicker(true)}
+                  accessibilityLabel={`Account: ${selectedAccount?.name ?? 'none selected'}`}
+                  icon={(selectedAccount?.icon ?? 'wallet-outline') as React.ComponentProps<typeof Ionicons>['name']}
+                  iconColor={selectedAccount?.color ?? colors.textSecondary}
+                  label={selectedAccount?.name ?? 'Choose'}
+                  trailing="chevron-down"
+                  error={!!errors.account}
+                />
+                <FieldError message={errors.account} className="mt-1.5" />
+              </View>
+              <View className="flex-1">
+                <ThemedText type="kicker" className="mb-2">Date</ThemedText>
+                <FieldButton
+                  onPress={() => setShowDatePicker(true)}
+                  accessibilityLabel={`Date: ${formatDisplayDate(date)}`}
+                  icon="calendar-outline"
+                  label={formatDisplayDate(date)}
+                  trailing="chevron-forward"
+                />
+              </View>
             </View>
           )}
 
-          {/* Date */}
-          {!isEditing && (
-            <View className="mb-4">
-              <ThemedText type="kicker" className="mb-3" style={{ color: colors.textMuted }}>
-                Date
-              </ThemedText>
-              <Pressable
-                onPress={() => setShowDatePicker(true)}
-                className="flex-row items-center px-4 py-3.5 rounded-xl"
-                style={{ backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.inputBorder }}
-              >
-                <Ionicons name="calendar-outline" size={18} color={accentColor} />
-                <ThemedText className="flex-1 ml-3 font-bold" style={{ color: colors.inputText }}>
-                  {formatDisplayDate(date)}
-                </ThemedText>
-                <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-              </Pressable>
+          {/* Due date (optional) */}
+          <View className="border-t border-b border-divider dark:border-dark-divider mb-6">
+            <View className="flex-row items-center justify-between min-h-[56px]">
+              <View className="flex-row items-center flex-1 mr-3">
+                <Ionicons name="time-outline" size={18} color={colors.textSecondary} style={{ marginRight: 10 }} />
+                <View className="flex-1">
+                  <ThemedText type="defaultSemiBold" className="text-[15px] leading-5">Due date</ThemedText>
+                  {!showDueDate && <ThemedText type="caption">Optional</ThemedText>}
+                </View>
+              </View>
+              <Switch
+                value={showDueDate}
+                onValueChange={setShowDueDate}
+                trackColor={{ false: colors.borderStrong, true: colors.primary }}
+                thumbColor={colors.textOnPrimary}
+                accessibilityLabel="Due date"
+              />
             </View>
-          )}
-
-          {/* Due date toggle */}
-          <View className="mb-4">
-            <Pressable
-              onPress={() => setShowDueDate(v => !v)}
-              className="flex-row items-center px-4 py-3.5 rounded-xl"
-              style={{ backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.inputBorder }}
-            >
-              <Ionicons name="time-outline" size={18} color={showDueDate ? accentColor : colors.textMuted} />
-              <ThemedText className="flex-1 ml-3 font-bold" style={{ color: showDueDate ? colors.inputText : colors.textMuted }}>
-                {showDueDate && dueDate ? `Due: ${formatDisplayDate(dueDate)}` : 'Add due date (optional)'}
-              </ThemedText>
-              <Ionicons name={showDueDate ? 'chevron-up' : 'chevron-down'} size={16} color={colors.textMuted} />
-            </Pressable>
             {showDueDate && (
-              <Pressable
-                onPress={() => setShowDueDatePicker(true)}
-                className="flex-row items-center px-4 py-3.5 rounded-xl mt-2"
-                style={{ backgroundColor: `${accentColor}12`, borderWidth: 1, borderColor: `${accentColor}30` }}
-              >
-                <Ionicons name="calendar-outline" size={18} color={accentColor} />
-                <ThemedText className="flex-1 ml-3 font-bold" style={{ color: accentColor }}>
-                  {dueDate ? formatDisplayDate(dueDate) : 'Pick due date...'}
-                </ThemedText>
-                <Ionicons name="chevron-forward" size={16} color={accentColor} />
-              </Pressable>
+              <View className="pb-4">
+                <FieldButton
+                  onPress={() => setShowDueDatePicker(true)}
+                  accessibilityLabel={dueDate ? `Due date: ${formatDisplayDate(dueDate)}` : 'Pick due date'}
+                  icon="calendar-outline"
+                  label={dueDate ? formatDisplayDate(dueDate) : 'Pick due date'}
+                  trailing="chevron-forward"
+                />
+              </View>
             )}
           </View>
 
-          {/* Notes */}
-          <View className="mb-8">
-            <ThemedText type="kicker" className="mb-3" style={{ color: colors.textMuted }}>
-              Notes (optional)
-            </ThemedText>
-            <TextInput
-              value={notes}
-              onChangeText={setNotes}
-              placeholder="Add a note..."
-              placeholderTextColor={colors.inputPlaceholder}
-              multiline
-              numberOfLines={2}
-              className="px-4 py-3 rounded-xl"
-              style={{
-                backgroundColor: colors.inputBg,
-                color: colors.inputText,
-                fontWeight: '600',
-                minHeight: 72,
-                textAlignVertical: 'top',
-                borderWidth: 1,
-                borderColor: colors.inputBorder,
-              }}
-            />
-          </View>
+          <TextField
+            label="Notes (optional)"
+            value={notes}
+            onChange={setNotes}
+            placeholder="Add a note"
+            multiline
+            numberOfLines={2}
+            containerClassName="mb-8"
+          />
 
           <AppButton
-            label={isEditing ? 'Update Loan' : loanType === 'given' ? 'Record Loan Given' : 'Record Loan Taken'}
+            label={isEditing ? 'Update loan' : loanType === 'given' ? 'Record loan given' : 'Record loan taken'}
             onPress={handleSubmit}
             loading={isSubmitting}
             disabled={isSubmitting}
-            color={accentColor}
           />
         </FormScrollView>
       </BottomSheet>
@@ -329,7 +276,7 @@ export function AddLoanModal({ visible, onClose, onSuccess, editingLoan, currenc
         visible={showAccountPicker}
         accounts={accounts}
         selectedAccountId={selectedAccountId}
-        onSelect={(id) => { setSelectedAccountId(id); setShowAccountPicker(false); }}
+        onSelect={(id) => { setSelectedAccountId(id); clearError('account'); setShowAccountPicker(false); }}
         onClose={() => setShowAccountPicker(false)}
       />
     </>

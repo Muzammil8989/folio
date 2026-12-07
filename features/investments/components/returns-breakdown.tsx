@@ -67,7 +67,7 @@ export function ReturnsBreakdown({
     const term = inlinePriceTerm(priceTerm);
 
     return (
-        <View className="mx-5 mt-4 rounded-2xl border border-divider dark:border-dark-divider bg-surface dark:bg-dark-surface">
+        <View className="mx-5 mt-4 rounded-xl border border-divider dark:border-dark-divider bg-surface dark:bg-dark-surface">
             <Pressable
                 onPress={() => setOpen(o => !o)}
                 accessibilityRole="button"

@@ -13,6 +13,7 @@
  */
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 'react';
 import { NativeScrollEvent, NativeSyntheticEvent, ScrollView, ScrollViewProps, TextInput } from 'react-native';
+import { focusedTextInput } from '@/lib/focused-input';
 import {
   useFocusedInputHandler,
   useKeyboardHandler,
@@ -55,12 +56,27 @@ export function revealOffset({
   return null;
 }
 
-export const FormScrollView = forwardRef<ScrollView, ScrollViewProps>(function FormScrollView(
-  { onScroll, scrollEventThrottle = 16, keyboardShouldPersistTaps = 'handled', ...props },
+export interface FormScrollViewProps extends ScrollViewProps {
+  /**
+   * Number of validation errors showing. When it goes up (a submit just
+   * failed) the form scrolls back to the top, so errors on fields above the
+   * fold are seen; it doesn't move as errors clear while the user types.
+   */
+  errorCount?: number;
+}
+
+export const FormScrollView = forwardRef<ScrollView, FormScrollViewProps>(function FormScrollView(
+  { onScroll, scrollEventThrottle = 16, keyboardShouldPersistTaps = 'handled', errorCount = 0, ...props },
   ref,
 ) {
   const scrollRef = useRef<ScrollView>(null);
   useImperativeHandle(ref, () => scrollRef.current as ScrollView, []);
+
+  const prevErrorCount = useRef(errorCount);
+  useEffect(() => {
+    if (errorCount > prevErrorCount.current) scrollRef.current?.scrollTo({ y: 0, animated: true });
+    prevErrorCount.current = errorCount;
+  }, [errorCount]);
 
   const scrollY = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -71,7 +87,7 @@ export const FormScrollView = forwardRef<ScrollView, ScrollViewProps>(function F
 
   const reveal = useCallback(() => {
     const scroll = scrollRef.current;
-    const input = TextInput.State.currentlyFocusedInput() as HostNode | null;
+    const input = focusedTextInput<HostNode>();
     // getInnerViewRef exists at runtime (RN 0.81) but is missing from the TS types.
     const content = (scroll as (ScrollView & { getInnerViewRef?: () => HostNode | null }) | null)
       ?.getInnerViewRef?.();

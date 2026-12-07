@@ -1,4 +1,4 @@
-import { AppButton, AppModal, EmptyState, ScreenHeader, SegmentedControl, ThemedText } from '@/components/common';
+import { AppButton, AppModal, EmptyState, HeaderIconButton, ScreenHeader, SegmentedControl, Skeleton, ThemedText } from '@/components/common';
 import { useAccounts } from '@/features/accounts/hooks/use-accounts';
 import { useCategories } from '@/features/categories/hooks/use-categories';
 import { RecurringFormModal } from '@/features/recurring/components/recurring-form-modal';
@@ -17,13 +17,7 @@ import { UserService } from '@/features/user/services/user-service';
 import { useModalActions } from '@/providers/modal-context';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-    ActivityIndicator,
-    InteractionManager,
-    Pressable,
-    ScrollView,
-    View,
-} from 'react-native';
+import { InteractionManager, ScrollView, View } from 'react-native';
 import Animated, { Easing, FadeInUp, FadeOutDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -63,7 +57,7 @@ function DeleteConfirmSheet({
                         <Ionicons name="trash-outline" size={32} color={colors.expense} />
                     </View>
                     <ThemedText type="headline" className="text-center mb-2" accessibilityRole="header">
-                        Delete Recurring
+                        Delete recurring {item.categoryType === 'income' ? 'income' : 'expense'}
                     </ThemedText>
                     <ThemedText className="text-[15px] text-center text-textSecondary dark:text-dark-textSecondary leading-6 mb-7 px-2">
                         Delete{' '}
@@ -120,7 +114,7 @@ function ToggleConfirmSheet({
                         <Ionicons name={isPaused ? 'play' : 'pause'} size={32} color={actionColor} />
                     </View>
                     <ThemedText type="headline" className="text-center mb-2" accessibilityRole="header">
-                        {isPaused ? 'Resume' : 'Pause'} Recurring
+                        {isPaused ? 'Resume' : 'Pause'} recurring {item.categoryType === 'income' ? 'income' : 'expense'}
                     </ThemedText>
                     <ThemedText className="text-[15px] text-center text-textSecondary dark:text-dark-textSecondary leading-6 mb-7 px-2">
                         {isPaused ? 'Resume' : 'Pause'}{' '}
@@ -131,7 +125,7 @@ function ToggleConfirmSheet({
                     </ThemedText>
                     <View className="flex-row gap-3">
                         <AppButton label="Cancel" onPress={onCancel} variant="secondary" flex />
-                        <AppButton label={isPaused ? 'Resume' : 'Pause'} onPress={onConfirm} color={actionColor} loading={isLoading} disabled={isLoading} flex />
+                        <AppButton label={isPaused ? 'Resume' : 'Pause'} onPress={onConfirm} loading={isLoading} disabled={isLoading} flex />
                     </View>
                 </Animated.View>
             </View>
@@ -139,9 +133,33 @@ function ToggleConfirmSheet({
     );
 }
 
+/** Mirrors RecurringRow's ruled-row layout. */
+function RecurringListSkeleton() {
+    return (
+        <View className="px-5" accessibilityLabel="Loading recurring items">
+            {[0, 1, 2].map(i => (
+                <View key={i} className="py-4 border-b border-divider dark:border-dark-divider">
+                    <View className="flex-row items-center">
+                        <Skeleton width={36} height={36} borderRadius={18} />
+                        <View style={{ flex: 1, marginHorizontal: 12 }}>
+                            <Skeleton width="50%" height={14} borderRadius={4} style={{ marginBottom: 6 }} />
+                            <Skeleton width="35%" height={10} borderRadius={4} />
+                        </View>
+                        <Skeleton width={72} height={14} borderRadius={4} />
+                    </View>
+                    <View className="flex-row mt-3 pl-12" style={{ gap: 8 }}>
+                        <Skeleton width={64} height={36} borderRadius={18} />
+                        <Skeleton width={72} height={36} borderRadius={18} />
+                        <Skeleton width={72} height={36} borderRadius={18} />
+                    </View>
+                </View>
+            ))}
+        </View>
+    );
+}
+
 export default function RecurringScreen() {
     const insets = useSafeAreaInsets();
-    const colors = useThemeColors();
     const { profile } = useUser();
     const { categories } = useCategories();
     const { accounts } = useAccounts();
@@ -264,19 +282,17 @@ export default function RecurringScreen() {
     const filteredItems = useMemo(() => items.filter(i => i.categoryType === activeTab), [items, activeTab]);
 
     return (
-        <View className="flex-1" style={{ backgroundColor: colors.background }}>
+        <View className="flex-1 bg-background dark:bg-dark-background">
             {/* Header stays put; only the content below it scrolls */}
             <View style={{ paddingTop: insets.top }}>
                 <ScreenHeader
-                    title="Subscriptions & Bills"
+                    title="Subscriptions & bills"
                     right={
-                        <Pressable
+                        <HeaderIconButton
+                            icon="add"
+                            accessibilityLabel={`Add recurring ${activeTab}`}
                             onPress={openAddModal}
-                            className="w-11 h-11 rounded-xl items-center justify-center"
-                            style={{ backgroundColor: colors.primary }}
-                        >
-                            <Ionicons name="add" size={26} color={colors.white} />
-                        </Pressable>
+                        />
                     }
                 />
             </View>
@@ -293,18 +309,20 @@ export default function RecurringScreen() {
                     ]}
                     value={activeTab}
                     onChange={setActiveTab}
-                    className="mx-5 mb-5"
+                    className="mx-5 mb-2"
                 />
 
-                {loading ? (
-                    <View className="py-20 items-center">
-                        <ActivityIndicator size="large" color={colors.primary} />
-                    </View>
+                {loading && items.length === 0 ? (
+                    <RecurringListSkeleton />
                 ) : filteredItems.length === 0 ? (
                     <EmptyState
                         icon={activeTab === 'income' ? 'trending-up-outline' : 'trending-down-outline'}
-                        title={`No Recurring ${activeTab === 'income' ? 'Income' : 'Expenses'}`}
-                        subtitle={`Your recurring ${activeTab === 'income' ? 'income' : 'expenses'} will appear here.`}
+                        title={`No recurring ${activeTab === 'income' ? 'income' : 'expenses'}`}
+                        subtitle={activeTab === 'income'
+                            ? 'Add salary or other income that arrives on a schedule, and it will be recorded for you.'
+                            : 'Add rent, subscriptions and bills, and they will be recorded for you when due.'}
+                        actionLabel={`Add recurring ${activeTab}`}
+                        onAction={openAddModal}
                     />
                 ) : (
                     <View className="px-5">

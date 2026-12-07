@@ -153,3 +153,14 @@ jest.mock('@/lib/toast', () => ({
     info: jest.fn(),
   },
 }));
+
+// Native share sheet (backups, exports). Files that assert on it mock it themselves.
+jest.mock('expo-sharing', () => ({
+  isAvailableAsync: jest.fn(async () => true),
+  shareAsync: jest.fn(async () => {}),
+}));
+
+// OS random bytes for backup encryption, backed by Node's CSPRNG in tests.
+jest.mock('expo-crypto', () => ({
+  getRandomBytes: (n: number) => new Uint8Array(jest.requireActual<typeof import('crypto')>('crypto').randomBytes(n)),
+}));

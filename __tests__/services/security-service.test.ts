@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { encodePin, LOCKOUT_STEPS_MS, pinMatches, SecurityService } from '@/features/auth/services/security-service';
@@ -199,6 +200,12 @@ describe('SecurityService.isSecurityConfigured', () => {
         mockGetItem.mockResolvedValue(null);
         expect(await SecurityService.isSecurityConfigured()).toBe(false);
     });
+
+    it('fails closed: an unreadable secure store counts as locked, not "no PIN"', async () => {
+        mockGetItem.mockRejectedValue(new Error('Could not decrypt the value'));
+        expect(await SecurityService.getSecurityState()).toBe('unknown');
+        expect(await SecurityService.isSecurityConfigured()).toBe(true);
+    });
 });
 
 describe('SecurityService.clearSecurity', () => {
@@ -240,5 +247,20 @@ describe('SecurityService.setBiometricPreference / getBiometricPreference', () =
     it('returns false when no preference set', async () => {
         mockGetItem.mockResolvedValue(null);
         expect(await SecurityService.getBiometricPreference()).toBe(false);
+    });
+});
+
+describe('SecurityService on web', () => {
+    // Browser storage can't protect a PIN, so the web build has no app lock.
+    beforeEach(() => jest.replaceProperty(Platform, 'OS', 'web'));
+    afterEach(() => jest.restoreAllMocks());
+
+    it('reports no lock even if a PIN entry exists in storage', async () => {
+        mockGetItem.mockResolvedValue('v2$salt$10000$hash');
+        expect(await SecurityService.getSecurityState()).toBe('off');
+    });
+
+    it('refuses to set a PIN', async () => {
+        await expect(SecurityService.setPin('1234')).rejects.toThrow(/not available on web/);
     });
 });

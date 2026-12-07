@@ -68,19 +68,34 @@ const PinDot = memo(({ active, error, shakeStyle, themeColors }: { active: boole
 PinDot.displayName = 'PinDot';
 
 export default function SecuritySetupScreen() {
-    const { mode } = useLocalSearchParams<{ mode: 'set' | 'remove' | 'reset' }>();
+    const { mode } = useLocalSearchParams<{ mode?: string }>();
+    // The route is reachable by deep link (folio://security-setup), so the
+    // param is untrusted: anything unrecognised means "set".
+    const intent: 'set' | 'remove' | 'reset' = mode === 'remove' || mode === 'reset' ? mode : 'set';
     const { recheckSecurity } = useAuth();
     const factoryReset = useFactoryReset();
     const colors = useThemeColors();
     const [pin, setPin] = useState('');
     const [confirmPin, setConfirmPin] = useState('');
-    const [step, setStep] = useState<'enter' | 'confirm' | 'verify'>(mode === 'remove' || mode === 'reset' ? 'verify' : 'enter');
+    // "set" starts as "checking": if a PIN already exists, the current one
+    // must be entered before it can be replaced.
+    const [step, setStep] = useState<'checking' | 'enter' | 'confirm' | 'verify'>(intent === 'set' ? 'checking' : 'verify');
     const [error, setError] = useState(false);
     const [isProcessing, setIsProcessing] = useState(false);
     const shakeOffset = useSharedValue(0);
     const { width: windowWidth, height: windowHeight } = useWindowDimensions();
     const keySize = Math.floor(Math.min(KEY_MAX_SIZE, (windowWidth - SCREEN_PADDING_X * 2 - KEY_GAP * 2) / 3));
     const isShortScreen = windowHeight < 700;
+
+    useEffect(() => {
+        if (step !== 'checking') return;
+        let active = true;
+        SecurityService.hasPinConfigured()
+            .then(hasPin => { if (active) setStep(hasPin ? 'verify' : 'enter'); })
+            // Can't tell whether a PIN exists: ask for it rather than allow a silent replace.
+            .catch(() => { if (active) setStep('verify'); });
+        return () => { active = false; };
+    }, [step]);
 
     const triggerShake = () => {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
@@ -92,7 +107,7 @@ export default function SecuritySetupScreen() {
     };
 
     const handlePress = (num: string) => {
-        if (isProcessing) return;
+        if (isProcessing || step === 'checking') return;
         setError(false);
         if (pin.length < 4) {
             const newPin = pin + num;
@@ -146,7 +161,11 @@ export default function SecuritySetupScreen() {
             }
             const isValid = await SecurityService.verifyPin(enteredPin);
             if (isValid) {
-                if (mode === 'reset') {
+                if (intent === 'set') {
+                    // Current PIN confirmed: now choose the new one.
+                    setPin('');
+                    setStep('enter');
+                } else if (intent === 'reset') {
                     // Start Factory Reset after verification
                     Alert.alert(
                         "Final Confirmation",
@@ -194,9 +213,10 @@ export default function SecuritySetupScreen() {
         transform: [{ translateX: shakeOffset.value }]
     }));
 
-    const title = step === 'enter' ? "Secure Your Account" : step === 'confirm' ? "Verify Security Code" : mode === 'reset' ? "Confirm Factory Reset" : "Remove Security";
-    const subtitle = step === 'enter' ? "Create a 4-digit PIN to protect your financial data" : step === 'confirm' ? "Re-enter your PIN to confirm" : mode === 'reset' ? "Enter your PIN to authorize complete data removal" : "Enter your PIN to disable account protection";
-    const iconName: IconSymbolName = mode === 'remove' || mode === 'reset' ? 'lock.open.fill' : 'lock.fill';
+    const verifyingForChange = intent === 'set' && (step === 'verify' || step === 'checking');
+    const title = step === 'enter' ? "Secure Your Account" : step === 'confirm' ? "Verify Security Code" : verifyingForChange ? "Change PIN" : intent === 'reset' ? "Confirm Factory Reset" : "Remove Security";
+    const subtitle = step === 'enter' ? "Create a 4-digit PIN to protect your financial data" : step === 'confirm' ? "Re-enter your PIN to confirm" : verifyingForChange ? "Enter your current PIN first" : intent === 'reset' ? "Enter your PIN to authorize complete data removal" : "Enter your PIN to disable account protection";
+    const iconName: IconSymbolName = intent === 'remove' || intent === 'reset' ? 'lock.open.fill' : 'lock.fill';
 
     return (
         <SafeAreaView edges={['top', 'bottom']} className="flex-1 bg-background dark:bg-dark-background">

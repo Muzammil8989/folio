@@ -1,13 +1,14 @@
 import { diffCalendarDays, parseLocalDate } from '@/lib/utils/date';
-import { AppCard, ThemedText } from '@/components/common';
+import { ProgressBar, StatusBadge, ThemedText, type BadgeTone } from '@/components/common';
+import { Pressable } from '@/components/common/pressable';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { LoanWithDetails } from '@/lib/db/queries';
 import { UserService } from '@/features/user/services/user-service';
 import { Ionicons } from '@expo/vector-icons';
 import React, { memo } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
-// Vertical slop of 8; horizontal kept to 4 so adjacent chips (gap-2) don't overlap.
+// Vertical slop of 8; horizontal kept to 4 so adjacent controls don't overlap.
 const CHIP_HIT_SLOP = { top: 8, bottom: 8, left: 4, right: 4 };
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -15,6 +16,25 @@ const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Se
 function formatDate(isoDate: string): string {
   const [y, m, d] = isoDate.split('-').map(Number);
   return `${MONTH_NAMES[m - 1]} ${d}, ${y}`;
+}
+
+interface DueInfo {
+  /** Shown as a badge when the date needs attention (overdue / due within a week). */
+  badge?: { label: string; tone: BadgeTone };
+  /** Plain date line otherwise (and alongside "Overdue"). */
+  caption?: string;
+}
+
+function getDueInfo(dueDate: string | null, isSettled: boolean): DueInfo | null {
+  if (!dueDate) return null;
+  const date = formatDate(dueDate);
+  if (isSettled) return { caption: `Due ${date}` };
+  const diff = diffCalendarDays(new Date(), parseLocalDate(dueDate));
+  if (diff < 0) return { badge: { label: 'Overdue', tone: 'negative' }, caption: `Due ${date}` };
+  if (diff === 0) return { badge: { label: 'Due today', tone: 'warning' } };
+  if (diff === 1) return { badge: { label: 'Due tomorrow', tone: 'warning' } };
+  if (diff <= 7) return { badge: { label: `Due in ${diff} days`, tone: 'warning' } };
+  return { caption: `Due ${date}` };
 }
 
 interface LoanItemProps {
@@ -26,220 +46,144 @@ interface LoanItemProps {
   onTransfer: (loan: LoanWithDetails) => void;
 }
 
+/**
+ * One loan as a ruled row: direction, person and account, what's left of the
+ * total, repayment progress, due status, then the row's actions.
+ * Memoized; callbacks receive the loan so the list can pass stable handlers.
+ */
 export const LoanItem = memo(function LoanItem({ loan, currencyCode, onEdit, onDelete, onRecordPayment, onTransfer }: LoanItemProps) {
   const colors = useThemeColors();
 
   const isGiven = loan.type === 'given';
   const isSettled = loan.is_settled === 1;
-  const accentColor = isGiven ? colors.warning : colors.info;
-  const progressPct = loan.amount > 0 ? Math.min(1, loan.settled_amount / loan.amount) : 0;
+  const progressPct = loan.amount > 0 ? Math.min(100, (loan.settled_amount / loan.amount) * 100) : 0;
+  const due = getDueInfo(loan.due_date, isSettled);
 
-  const dueDateColor = (() => {
-    if (isSettled || !loan.due_date) return colors.textMuted;
-    const diff = diffCalendarDays(new Date(), parseLocalDate(loan.due_date));
-    if (diff < 0) return colors.error;
-    if (diff <= 7) return colors.warning;
-    return colors.textMuted;
-  })();
+  const total = UserService.formatCurrency(loan.amount, currencyCode);
+  const remaining = UserService.formatCurrency(loan.remaining_amount, currencyCode);
+  const paid = UserService.formatCurrency(loan.settled_amount, currencyCode);
+  const typeLabel = isGiven ? 'Given' : 'Taken';
+  const isTransferred = isSettled && loan.transaction_id !== null;
 
-  const dueDateLabel = loan.due_date ? (() => {
-    if (isSettled) return `Due ${formatDate(loan.due_date)}`;
-    const diff = diffCalendarDays(new Date(), parseLocalDate(loan.due_date));
-    if (diff < 0) return `Overdue · ${formatDate(loan.due_date)}`;
-    if (diff === 0) return 'Due Today';
-    if (diff === 1) return 'Due Tomorrow';
-    if (diff <= 7) return `Due in ${diff} days`;
-    return `Due ${formatDate(loan.due_date)}`;
-  })() : null;
+  const captionParts = [
+    due?.caption,
+    !isSettled && loan.settled_amount > 0 ? `Paid ${paid}` : null,
+    isTransferred ? 'Transferred to account' : null,
+  ].filter(Boolean);
 
-  // Badge color — settled = green, otherwise accent
-  const badgeColor = isSettled ? colors.success : accentColor;
-  const badgeLabel = isSettled ? 'Settled' : isGiven ? 'Given' : 'Taken';
+  const summaryLabel = isSettled
+    ? `${loan.person_name}. ${typeLabel}, settled, ${total} in total.`
+    : `${loan.person_name}. ${typeLabel}, ${loan.accountName}, ${formatDate(loan.date)}. ${remaining} left of ${total}.`;
 
   return (
-    <AppCard accentColor={accentColor}>
-
-      {/* ── Header row ──────────────────────────────────────────── */}
-      <View className="flex-row items-center mb-3">
-        <View className="items-center justify-center mr-3 shrink-0" style={{ width: 36, height: 36 }}>
+    <View className="py-4 border-b border-divider dark:border-dark-divider">
+      {/* ── Who, and what's left ─────────────────────────────────── */}
+      <View className="flex-row items-center" accessible accessibilityLabel={summaryLabel}>
+        <View className="w-9 h-9 rounded-full items-center justify-center mr-3 border border-divider dark:border-dark-divider">
           <Ionicons
             name={isGiven ? 'arrow-up-outline' : 'arrow-down-outline'}
-            size={20}
-            color={accentColor}
+            size={18}
+            color={colors.textSecondary}
           />
         </View>
 
-        <View className="flex-1">
-          <ThemedText
-            className="font-semibold text-sm text-textPrimary dark:text-dark-textPrimary"
-            numberOfLines={1}
-          >
+        <View className="flex-1 mr-3">
+          <ThemedText type="defaultSemiBold" className="text-[15px] leading-5" numberOfLines={1}>
             {loan.person_name}
           </ThemedText>
-          <ThemedText className="text-[11px] font-semibold" style={{ color: `${accentColor}99` }}>
-            {loan.accountName} · {formatDate(loan.date)}
+          <ThemedText type="caption" numberOfLines={1}>
+            {typeLabel} · {loan.accountName} · {formatDate(loan.date)}
           </ThemedText>
         </View>
 
-        {/* Badge */}
-        <View
-          className="px-2.5 py-1 rounded-full"
-          style={{
-            backgroundColor: `${badgeColor}18`,
-            borderWidth: 1,
-            borderColor: `${badgeColor}35`,
-          }}
-        >
-          <ThemedText className="text-[11px] font-bold" style={{ color: badgeColor }}>
-            {badgeLabel.toUpperCase()}
+        <View className="items-end">
+          <ThemedText type="figure" className="text-[15px]" numberOfLines={1}>
+            {isSettled ? total : remaining}
+          </ThemedText>
+          <ThemedText type="caption" style={{ fontVariant: ['tabular-nums'] }} numberOfLines={1}>
+            {isSettled ? 'Total' : `left of ${total}`}
           </ThemedText>
         </View>
       </View>
 
-      {/* ── Progress bar (active only) ───────────────────────────── */}
+      {/* ── Repayment progress (active only) ─────────────────────── */}
       {!isSettled && (
-        <View className="h-2 bg-borderStrong dark:bg-dark-borderStrong rounded-full overflow-hidden mb-2">
-          <View
-            style={{ width: `${progressPct * 100}%`, backgroundColor: colors.success }}
-            className="h-full rounded-full"
+        <View className="mt-3 ml-12">
+          <ProgressBar
+            percent={progressPct}
+            accessibilityLabel={`${Math.round(progressPct)} percent repaid`}
           />
         </View>
       )}
 
-      {/* ── Figures row ─────────────────────────────────────────── */}
-      <View className="flex-row justify-between items-center mb-3">
-        <View className="flex-1 mr-2">
-          <ThemedText
-            type="kicker" className="mb-0.5"
-            style={{ color: colors.textMuted }}
-          >
-            {isSettled ? 'Total' : 'Remaining'}
-          </ThemedText>
-          <ThemedText
-            className="font-bold text-sm"
-            numberOfLines={1}
-            style={{
-              color: isSettled ? colors.success : accentColor,
-              fontFamily: 'SpaceGrotesk_700Bold',
-            }}
-          >
-            {UserService.formatCurrency(
-              isSettled ? loan.amount : loan.remaining_amount,
-              currencyCode,
-            )}
-          </ThemedText>
-        </View>
-
-        {!isSettled && loan.settled_amount > 0 && (
-          <View className="items-end flex-shrink-0">
-            <ThemedText
-              type="kicker" className="mb-0.5"
-              style={{ color: colors.textMuted }}
-            >
-              Paid
+      {/* ── Status line ──────────────────────────────────────────── */}
+      {(isSettled || !!due || captionParts.length > 0) && (
+        <View className="flex-row flex-wrap items-center mt-2 ml-12" style={{ columnGap: 8, rowGap: 4 }}>
+          {isSettled && <StatusBadge label="Settled" tone="positive" icon="checkmark" />}
+          {!!due?.badge && <StatusBadge label={due.badge.label} tone={due.badge.tone} />}
+          {captionParts.length > 0 && (
+            <ThemedText type="caption" style={{ fontVariant: ['tabular-nums'] }}>
+              {captionParts.join(' · ')}
             </ThemedText>
-            <ThemedText
-              className="text-sm font-bold"
-              style={{ color: colors.success, fontFamily: 'SpaceGrotesk_700Bold' }}
-            >
-              {UserService.formatCurrency(loan.settled_amount, currencyCode)}
-            </ThemedText>
-          </View>
-        )}
-
-        {!isSettled && (
-          <View className="items-end flex-shrink-0 ml-3">
-            <ThemedText
-              type="kicker" className="mb-0.5"
-              style={{ color: colors.textMuted }}
-            >
-              Total
-            </ThemedText>
-            <ThemedText
-              className="text-[11px] font-semibold"
-              style={{ color: colors.textMuted, fontFamily: 'SpaceGrotesk_600SemiBold' }}
-            >
-              {UserService.formatCurrency(loan.amount, currencyCode)}
-            </ThemedText>
-          </View>
-        )}
-      </View>
-
-      {/* ── Due date row ─────────────────────────────────────────── */}
-      {dueDateLabel && (
-        <View className="flex-row items-center gap-1 mb-3">
-          <Ionicons name="time-outline" size={11} color={dueDateColor} />
-          <ThemedText className="text-[11px] font-semibold" style={{ color: dueDateColor }}>
-            {dueDateLabel}
-          </ThemedText>
+          )}
         </View>
       )}
 
-      {/* ── Divider ─────────────────────────────────────────────── */}
-      <View className="h-px bg-divider dark:bg-dark-divider mb-3" />
-
-      {/* ── Action chips ────────────────────────────────────────── */}
+      {/* ── Actions ──────────────────────────────────────────────── */}
       {!isSettled ? (
-        <View className="flex-row gap-2 justify-end">
+        <View className="flex-row items-center justify-between mt-2 ml-12">
           <Pressable
             onPress={() => onRecordPayment(loan)}
-            className="flex-row items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-xl"
             hitSlop={CHIP_HIT_SLOP}
             accessibilityRole="button"
             accessibilityLabel={isGiven ? 'Mark repaid' : 'Record payment'}
-            style={{ backgroundColor: `${colors.success}18` }}
+            className="flex-row items-center min-h-[36px] px-3 rounded-full border border-borderStrong dark:border-dark-borderStrong"
+            style={({ pressed }) => pressed && { backgroundColor: colors.backgroundAlt }}
           >
-            <Ionicons name="checkmark-circle-outline" size={13} color={colors.success} />
-            <ThemedText className="text-[11px] font-semibold" style={{ color: colors.success }}>
-              {isGiven ? 'Repaid' : 'Pay'}
+            <Ionicons name="checkmark-circle-outline" size={15} color={colors.primary} />
+            <ThemedText type="label" className="ml-1.5" style={{ color: colors.primary }}>
+              {isGiven ? 'Mark repaid' : 'Record payment'}
             </ThemedText>
           </Pressable>
+
+          <View className="flex-row items-center -mr-2.5">
+            <Pressable
+              onPress={() => onEdit(loan)}
+              accessibilityRole="button"
+              accessibilityLabel="Edit loan"
+              className="w-11 h-11 rounded-full items-center justify-center"
+              style={({ pressed }) => pressed && { backgroundColor: colors.backgroundAlt }}
+            >
+              <Ionicons name="pencil-outline" size={18} color={colors.textSecondary} />
+            </Pressable>
+            <Pressable
+              onPress={() => onDelete(loan)}
+              accessibilityRole="button"
+              accessibilityLabel="Delete loan"
+              className="w-11 h-11 rounded-full items-center justify-center"
+              style={({ pressed }) => pressed && { backgroundColor: colors.backgroundAlt }}
+            >
+              <Ionicons name="trash-outline" size={18} color={colors.textSecondary} />
+            </Pressable>
+          </View>
+        </View>
+      ) : !isTransferred ? (
+        <View className="flex-row mt-3 ml-12">
           <Pressable
-            onPress={() => onEdit(loan)}
-            className="flex-row items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-xl"
+            onPress={() => onTransfer(loan)}
             hitSlop={CHIP_HIT_SLOP}
             accessibilityRole="button"
-            accessibilityLabel="Edit loan"
-            style={{ borderWidth: 1, borderColor: colors.borderStrong }}
+            accessibilityLabel="Transfer to account"
+            className="flex-row items-center min-h-[36px] px-3 rounded-full border border-borderStrong dark:border-dark-borderStrong"
+            style={({ pressed }) => pressed && { backgroundColor: colors.backgroundAlt }}
           >
-            <Ionicons name="pencil-outline" size={13} color={colors.primary} />
-            <ThemedText className="text-[11px] font-semibold" style={{ color: colors.primary }}>
-              Edit
-            </ThemedText>
-          </Pressable>
-          <Pressable
-            onPress={() => onDelete(loan)}
-            className="flex-row items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-xl"
-            hitSlop={CHIP_HIT_SLOP}
-            accessibilityRole="button"
-            accessibilityLabel="Delete loan"
-            style={{ borderWidth: 1, borderColor: colors.borderStrong }}
-          >
-            <Ionicons name="trash-outline" size={13} color={colors.expense} />
-            <ThemedText className="text-[11px] font-semibold" style={{ color: colors.expense }}>
-              Delete
+            <Ionicons name="arrow-forward-circle-outline" size={15} color={colors.primary} />
+            <ThemedText type="label" className="ml-1.5" style={{ color: colors.primary }}>
+              Transfer to account
             </ThemedText>
           </Pressable>
         </View>
-      ) : loan.transaction_id === null ? (
-        <Pressable
-          onPress={() => onTransfer(loan)}
-          className="flex-row items-center justify-center gap-1.5 py-2.5 rounded-xl"
-          style={{ borderWidth: 1, borderColor: colors.borderStrong }}
-        >
-          <Ionicons name="arrow-forward-circle-outline" size={15} color={colors.primary} />
-          <ThemedText className="text-[11px] font-bold" style={{ color: colors.primary }}>
-            Transfer to Account
-          </ThemedText>
-        </Pressable>
-      ) : (
-        <View className="flex-row items-center justify-center gap-1.5 py-2">
-          <Ionicons name="checkmark-circle" size={13} color={colors.success} />
-          <ThemedText className="text-[11px] font-semibold" style={{ color: colors.success }}>
-            Transferred to account
-          </ThemedText>
-        </View>
-      )}
-    </AppCard>
+      ) : null}
+    </View>
   );
 });

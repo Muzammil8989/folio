@@ -2,24 +2,15 @@
  * One past household month from History: its own income (editable), what was
  * spent and left, and every expense logged in it.
  */
-import {
-    AmountInput,
-    AppButton,
-    BottomSheet,
-    BottomSheetRef,
-    EmptyState,
-    FormScrollView,
-    ScreenHeader,
-    SheetHeader,
-    ThemedText,
-} from '@/components/common';
+import { AmountInput, AppButton, BottomSheet, BottomSheetRef, EmptyState, FieldError, FormScrollView, HeaderIconButton, Rule, ScreenHeader, SheetHeader, ThemedText } from '@/components/common';
 import { ExpenseItem } from '@/features/household/components/expense-item';
 import { HouseholdExportSheet } from '@/features/household/components/household-export-sheet';
+import { HouseholdPeriodSkeleton } from '@/features/household/components/household-skeleton';
+import { EditPill } from '@/features/household/components/income-card';
 import { SummaryBar } from '@/features/household/components/summary-bar';
 import { formatPeriodRange as formatRange } from '@/features/household/hooks/use-household';
 import { useUser } from '@/features/user/context/user-context';
 import { POPULAR_CURRENCIES, UserService } from '@/features/user/services/user-service';
-import { useThemeColors } from '@/hooks/use-theme-colors';
 import { isDbReady } from '@/lib/db/db-client';
 import {
     getHouseholdExpenses,
@@ -31,10 +22,9 @@ import {
 import { logger } from '@/lib/logger';
 import { toast } from '@/lib/toast';
 import { parseAmount } from '@/lib/utils/currency';
-import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, ListRenderItem, Pressable, View } from 'react-native';
+import { FlatList, ListRenderItem, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const PERIOD_NOUN: Record<string, string> = { monthly: 'month', weekly: 'week', yearly: 'year' };
@@ -58,17 +48,21 @@ function EditIncomeSheet({
     const sheetRef = useRef<BottomSheetRef>(null);
     const [amount, setAmount] = useState(String(entry.income_amount));
     const [saving, setSaving] = useState(false);
+    const [error, setError] = useState<string | null>(null);
     const currencySymbol = POPULAR_CURRENCIES.find(c => c.code === currencyCode)?.symbol ?? '$';
     const noun = PERIOD_NOUN[entry.period] ?? 'period';
 
     useEffect(() => {
-        if (visible) setAmount(String(entry.income_amount));
+        if (visible) {
+            setAmount(String(entry.income_amount));
+            setError(null);
+        }
     }, [visible, entry.income_amount]);
 
     const save = async () => {
         const parsed = parseAmount(amount);
         if (!amount || isNaN(parsed) || parsed <= 0) {
-            toast.error('Please enter a valid income amount');
+            setError('Enter an income above zero');
             return;
         }
         setSaving(true);
@@ -89,8 +83,6 @@ function EditIncomeSheet({
             ref={sheetRef}
             visible={visible}
             onClose={onClose}
-            paddingHorizontal={24}
-            paddingTop={16}
             paddingBottom={insets.bottom + 32}
         >
             <SheetHeader
@@ -99,18 +91,28 @@ function EditIncomeSheet({
                 onClose={() => sheetRef.current?.dismiss(onClose)}
             />
             <FormScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
-                <AmountInput value={amount} onChange={setAmount} currencySymbol={currencySymbol} />
-                <ThemedText className="text-xs mb-6 text-textMuted dark:text-dark-textMuted">
-                    {`Changes this ${noun} only. Other ${noun}s and the current one keep their own income.`}
-                </ThemedText>
-                <AppButton label="Save Income" onPress={save} loading={saving} disabled={saving} />
+                <AmountInput
+                    value={amount}
+                    onChange={v => {
+                        setAmount(v);
+                        if (error) setError(null);
+                    }}
+                    currencySymbol={currencySymbol}
+                />
+                {error ? (
+                    <FieldError message={error} className="-mt-3 mb-6 text-center" />
+                ) : (
+                    <ThemedText type="caption" className="-mt-3 mb-6 text-center">
+                        {`Changes this ${noun} only. Other ${noun}s and the current one keep their own income.`}
+                    </ThemedText>
+                )}
+                <AppButton label="Save income" onPress={save} loading={saving} disabled={saving} />
             </FormScrollView>
         </BottomSheet>
     );
 }
 
 export default function HouseholdPeriodScreen() {
-    const colors = useThemeColors();
     const insets = useSafeAreaInsets();
     const { profile } = useUser();
     const currencyCode = profile.currency;
@@ -152,7 +154,7 @@ export default function HouseholdPeriodScreen() {
     ), [currencyCode]);
 
     const noun = entry ? PERIOD_NOUN[entry.period] ?? 'period' : 'period';
-    const title = entry ? formatRange(entry.start_date, entry.end_date) : 'Household History';
+    const title = entry ? formatRange(entry.start_date, entry.end_date) : 'Household history';
 
     return (
         <View className="flex-1 bg-background dark:bg-dark-background">
@@ -161,30 +163,23 @@ export default function HouseholdPeriodScreen() {
                     title={title}
                     subtitle={entry ? `Household budget for this ${noun}` : undefined}
                     right={entry ? (
-                        <Pressable
-                            onPress={() => setExportVisible(true)}
-                            accessibilityRole="button"
+                        <HeaderIconButton
+                            icon="share-outline"
                             accessibilityLabel={`Export this ${noun} as PDF or Excel`}
-                            className="w-11 h-11 rounded-xl items-center justify-center"
-                            style={{ borderWidth: 1, borderColor: colors.borderStrong }}
-                            hitSlop={6}
-                        >
-                            <Ionicons name="share-outline" size={20} color={colors.primary} />
-                        </Pressable>
+                            onPress={() => setExportVisible(true)}
+                        />
                     ) : undefined}
                 />
             </View>
 
             {loading ? (
-                <View className="py-24 items-center">
-                    <ActivityIndicator size="large" color={colors.primary} />
-                </View>
+                <HouseholdPeriodSkeleton />
             ) : !entry ? (
                 <View className="px-5">
                     <EmptyState
                         icon="alert-circle-outline"
                         title="Period not found"
-                        subtitle="It may have been deleted from History."
+                        subtitle="It may have been deleted from history."
                         compact
                     />
                 </View>
@@ -198,33 +193,17 @@ export default function HouseholdPeriodScreen() {
                     showsVerticalScrollIndicator={false}
                     ListHeaderComponent={
                         <View style={{ paddingHorizontal: 20 }}>
-                            <View
-                                className="flex-row items-center justify-between rounded-xl p-4 mb-4"
-                                style={{ backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.divider }}
-                            >
-                                <View className="flex-1">
-                                    <ThemedText type="kicker" className="mb-0.5">{`This ${noun}'s income`}</ThemedText>
-                                    <ThemedText
-                                        className="text-2xl font-semibold text-textPrimary dark:text-dark-textPrimary"
-                                        numberOfLines={1}
-                                        adjustsFontSizeToFit
-                                    >
+                            <View className="flex-row items-start justify-between mb-6">
+                                <View className="flex-1 mr-3">
+                                    <ThemedText type="kicker" className="mb-1">{`This ${noun}'s income`}</ThemedText>
+                                    <ThemedText type="figureLg" numberOfLines={1} adjustsFontSizeToFit>
                                         {UserService.formatCurrency(entry.income_amount, currencyCode)}
                                     </ThemedText>
                                 </View>
-                                <Pressable
+                                <EditPill
                                     onPress={() => setEditingIncome(true)}
-                                    accessibilityRole="button"
                                     accessibilityLabel={`Edit this ${noun}'s income`}
-                                    className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-xl"
-                                    style={{ borderWidth: 1, borderColor: colors.borderStrong }}
-                                    hitSlop={8}
-                                >
-                                    <Ionicons name="pencil-outline" size={13} color={colors.primary} />
-                                    <ThemedText className="text-[11px] font-semibold" style={{ color: colors.primary }}>
-                                        Edit
-                                    </ThemedText>
-                                </Pressable>
+                                />
                             </View>
 
                             <SummaryBar
@@ -232,9 +211,12 @@ export default function HouseholdPeriodScreen() {
                                 currencyCode={currencyCode}
                             />
 
-                            <View className="flex-row items-center justify-between mb-3">
-                                <ThemedText type="kicker">{`Expenses this ${noun}`}</ThemedText>
-                                <ThemedText className="text-xs font-medium text-textMuted dark:text-dark-textMuted">
+                            <Rule className="mt-5 mb-4" />
+                            <View className="flex-row items-end justify-between">
+                                <ThemedText type="headline" className="text-xl leading-7" accessibilityRole="header">
+                                    {`Expenses this ${noun}`}
+                                </ThemedText>
+                                <ThemedText type="caption" className="mb-1">
                                     {entry.expense_count} {entry.expense_count === 1 ? 'item' : 'items'}
                                 </ThemedText>
                             </View>
@@ -250,7 +232,7 @@ export default function HouseholdPeriodScreen() {
                                     compact
                                 />
                             ) : (
-                                <ThemedText className="text-sm text-center py-8 text-textMuted dark:text-dark-textMuted">
+                                <ThemedText type="caption" className="text-sm leading-5 text-center py-8">
                                     {`Individual expenses weren't kept for ${noun}s that closed before this update. The totals above are what was recorded at the time.`}
                                 </ThemedText>
                             )}

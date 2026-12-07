@@ -76,8 +76,9 @@ export const TransactionItem = React.memo(function TransactionItem({
             accessible
             accessibilityLabel={accessibilityLabel}
             accessibilityRole={onPress ? 'button' : undefined}
+            accessibilityHint={onPress ? 'Shows details, edit and delete' : undefined}
             className={`flex-row items-center py-3.5 ${ruled ? 'border-b border-divider dark:border-dark-divider' : ''}`}
-            style={({ pressed }) => [style, pressed && onPress ? { opacity: 0.6 } : null]}
+            style={({ pressed }) => [style, pressed && onPress ? { backgroundColor: colors.backgroundAlt } : null]}
         >
             <View
                 className="w-9 h-9 rounded-full items-center justify-center mr-3 border border-divider dark:border-dark-divider"

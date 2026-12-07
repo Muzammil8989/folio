@@ -1,4 +1,4 @@
-import { AppModal, EmptyState, ScreenHeader, SegmentedControl, ThemedText } from '@/components/common';
+import { AppButton, AppModal, EmptyState, HeaderIconButton, ScreenHeader, SegmentedControl, Skeleton, ThemedText } from '@/components/common';
 import { CategoryFormModal } from '@/features/categories/components/category-form-modal';
 import { CategoryRow } from '@/features/categories/components/category-row';
 import {
@@ -11,13 +11,7 @@ import { logger } from '@/lib/logger';
 import { toast } from '@/lib/toast';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-    ActivityIndicator,
-    InteractionManager,
-    Pressable,
-    ScrollView,
-    View,
-} from 'react-native';
+import { InteractionManager, ScrollView, View } from 'react-native';
 import Animated, { Easing, FadeInUp, FadeOutDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -57,7 +51,7 @@ function DeleteConfirmSheet({
                         <Ionicons name="trash-outline" size={30} color={colors.expense} />
                     </View>
                     <ThemedText type="headline" className="text-center mb-2" accessibilityRole="header">
-                        Delete Category
+                        Delete category
                     </ThemedText>
                     <ThemedText className="text-[15px] text-center text-textSecondary dark:text-dark-textSecondary leading-6 mb-7 px-2">
                         Delete{' '}
@@ -67,24 +61,8 @@ function DeleteConfirmSheet({
                         ? This cannot be undone if there are transactions using this category.
                     </ThemedText>
                     <View className="flex-row gap-3">
-                        <Pressable
-                            onPress={onCancel}
-                            className="flex-1 py-4 rounded-xl items-center border border-borderSoft dark:border-dark-borderSoft"
-                            style={{ backgroundColor: colors.backgroundAlt }}
-                        >
-                            <ThemedText className="font-semibold text-sm">Cancel</ThemedText>
-                        </Pressable>
-                        <Pressable
-                            onPress={onConfirm}
-                            disabled={isDeleting}
-                            className="flex-1 py-4 rounded-xl items-center"
-                            style={{ backgroundColor: colors.expense }}
-                        >
-                            {isDeleting
-                                ? <ActivityIndicator color={colors.white} size="small" />
-                                : <ThemedText className="font-bold text-sm text-white">Delete</ThemedText>
-                            }
-                        </Pressable>
+                        <AppButton label="Cancel" onPress={onCancel} variant="secondary" flex />
+                        <AppButton label="Delete" onPress={onConfirm} variant="destructive" loading={isDeleting} disabled={isDeleting} flex />
                     </View>
                 </Animated.View>
             </View>
@@ -92,9 +70,25 @@ function DeleteConfirmSheet({
     );
 }
 
+/** Mirrors CategoryRow's ruled-row layout. */
+function CategoryListSkeleton() {
+    return (
+        <View className="px-5" accessibilityLabel="Loading categories">
+            {[0, 1, 2, 3].map(i => (
+                <View key={i} className="flex-row items-center py-3 border-b border-divider dark:border-dark-divider">
+                    <Skeleton width={36} height={36} borderRadius={18} />
+                    <View style={{ flex: 1, marginHorizontal: 12, paddingVertical: 4 }}>
+                        <Skeleton width="45%" height={14} borderRadius={4} style={{ marginBottom: 6 }} />
+                        <Skeleton width="20%" height={10} borderRadius={4} />
+                    </View>
+                </View>
+            ))}
+        </View>
+    );
+}
+
 export default function CategoriesScreen() {
     const insets = useSafeAreaInsets();
-    const colors = useThemeColors();
     const [categories, setCategories] = useState<Category[]>([]);
     const [loading, setLoading] = useState(true);
     const [modalVisible, setModalVisible] = useState(false);
@@ -121,7 +115,7 @@ export default function CategoriesScreen() {
 
     useEffect(() => {
         // Defer DB fetch until the slide-in animation finishes — otherwise the
-        // first render (spinner) and the second render (content) both happen
+        // first render (skeleton) and the second render (content) both happen
         // mid-animation and produce a visible flash.
         const task = InteractionManager.runAfterInteractions(() => {
             fetchCategories();
@@ -172,23 +166,24 @@ export default function CategoriesScreen() {
     const expenseCategories = useMemo(() => categories.filter(c => c.type === 'expense'), [categories]);
     const incomeCategories = useMemo(() => categories.filter(c => c.type === 'income'), [categories]);
 
+    // Only the first load shows the skeleton; refetches keep the list in place.
+    const showSkeleton = loading && categories.length === 0;
+
     const renderCategoryList = (categoryList: Category[], categoryType: 'income' | 'expense') => {
         if (categoryList.length === 0) {
             return (
                 <EmptyState
                     icon={categoryType === 'income' ? 'trending-up-outline' : 'wallet-outline'}
-                    title={`No ${categoryType === 'income' ? 'Income' : 'Expense'} Categories`}
+                    title={`No ${categoryType} categories`}
                     subtitle={`Add your first ${categoryType} category to get started.`}
-                    actionLabel="Add Category"
+                    actionLabel="Add category"
                     onAction={() => openAddModal(categoryType)}
-                    iconColor={categoryType === 'income' ? colors.success : colors.error}
-                    actionColor={categoryType === 'income' ? colors.success : colors.error}
                 />
             );
         }
 
         return (
-            <View className="gap-3 px-5">
+            <View className="px-5">
                 {categoryList.map((category, index) => (
                     <CategoryRow
                         key={category.id}
@@ -209,13 +204,11 @@ export default function CategoriesScreen() {
                 <ScreenHeader
                     title="Categories"
                     right={
-                        <Pressable
+                        <HeaderIconButton
+                            icon="add"
+                            accessibilityLabel={`Add ${activeTab} category`}
                             onPress={() => openAddModal(activeTab)}
-                            className="w-11 h-11 rounded-xl items-center justify-center"
-                            style={{ backgroundColor: activeTab === 'income' ? colors.success : colors.error }}
-                        >
-                            <Ionicons name="add" size={26} color={colors.white} />
-                        </Pressable>
+                        />
                     }
                 />
             </View>
@@ -231,21 +224,15 @@ export default function CategoriesScreen() {
                     ]}
                     value={activeTab}
                     onChange={setActiveTab}
-                    className="mx-5 mb-5"
+                    className="mx-5 mb-2"
                 />
 
-                {/* Categories List */}
-                {loading ? (
-                    <View className="py-20 items-center">
-                        <ActivityIndicator size="large" color={colors.primary} />
-                    </View>
-                ) : (
-                    <>
-                        {activeTab === 'expense'
-                            ? renderCategoryList(expenseCategories, 'expense')
-                            : renderCategoryList(incomeCategories, 'income')}
-                    </>
-                )}
+                {/* Categories list */}
+                {showSkeleton ? (
+                    <CategoryListSkeleton />
+                ) : activeTab === 'expense'
+                    ? renderCategoryList(expenseCategories, 'expense')
+                    : renderCategoryList(incomeCategories, 'income')}
             </ScrollView>
 
             <CategoryFormModal

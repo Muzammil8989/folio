@@ -1,10 +1,9 @@
-import { AppButton, BottomSheet, SheetHeader, ThemedText } from '@/components/common';
+import { AppButton, BottomSheet, SheetHeader, TextField, ThemedText } from '@/components/common';
 import { useThemeColors } from '@/hooks/use-theme-colors';
-import { fonts } from '@/theme/typography';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import React from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 interface EditProfileSheetProps {
@@ -15,6 +14,8 @@ interface EditProfileSheetProps {
     onAvatarPress: () => void;
     onSave: () => void;
     onClose: () => void;
+    /** Validation message shown under the name field. */
+    nameError?: string | null;
 }
 
 export function EditProfileSheet({
@@ -25,6 +26,7 @@ export function EditProfileSheet({
     onAvatarPress,
     onSave,
     onClose,
+    nameError,
 }: EditProfileSheetProps) {
     const colors = useThemeColors();
     const insets = useSafeAreaInsets();
@@ -33,8 +35,6 @@ export function EditProfileSheet({
         <BottomSheet
             visible={visible}
             onClose={onClose}
-            paddingHorizontal={24}
-            paddingTop={16}
             paddingBottom={insets.bottom + 28}
             keyboardAvoiding
         >
@@ -64,29 +64,16 @@ export function EditProfileSheet({
                 </Pressable>
             </View>
 
-            {/* Name */}
-            <ThemedText type="kicker" className="mb-2">Your name</ThemedText>
-            <TextInput
+            <TextField
+                label="Your name"
                 value={name}
-                onChangeText={onNameChange}
+                onChange={onNameChange}
                 placeholder="Enter your name"
-                placeholderTextColor={colors.inputPlaceholder}
-                accessibilityLabel="Your name"
                 maxLength={50}
                 returnKeyType="done"
                 onSubmitEditing={onSave}
-                className="mb-7"
-                style={{
-                    backgroundColor: colors.surface,
-                    color: colors.textPrimary,
-                    borderColor: colors.borderStrong,
-                    borderWidth: 1,
-                    borderRadius: 12,
-                    paddingHorizontal: 16,
-                    height: 52,
-                    fontSize: 16,
-                    fontFamily: fonts.sans,
-                }}
+                error={nameError}
+                containerClassName="mb-7"
             />
 
             <AppButton label="Save changes" onPress={onSave} />

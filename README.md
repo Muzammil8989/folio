@@ -27,11 +27,15 @@ A private, offline-first personal finance app for iOS, Android and the web, buil
 - **Loans:** money lent and borrowed, with repayment history
 - **Recurring:** scheduled bills and income that post automatically
 - **Household:** shared expenses and settlement history
-- **Reports:** charts and summaries, exportable to PDF
-- **Backup and restore:** export and import your data locally
+- **Portfolio:** stocks, funds, crypto and gold tracked by hand, with returns and allocation
+- **Calculator:** quick sums with history
+- **Reports:** charts and summaries, exportable to PDF and Excel
+- **Backup and restore:** save and restore your data as a file, optionally encrypted with a backup password
 - **Security:** PIN and biometric app lock, screen-capture protection, private notifications
 
 All data is stored on the device in SQLite. The app does not need an account or a server.
+
+On the web, data stays in the browser's storage and there is no app lock, because a browser can't protect a PIN the way a phone's keychain does. See [SECURITY.md](SECURITY.md) for what is and isn't protected.
 
 ## Tech stack
 
@@ -40,6 +44,7 @@ All data is stored on the device in SQLite. The app does not need an account or 
 | App | [Expo](https://expo.dev) SDK 54, React Native, React 19, [Expo Router](https://docs.expo.dev/router/introduction/) |
 | Styling | [NativeWind](https://www.nativewind.dev/) (Tailwind CSS), design tokens in `theme/` |
 | Data | [expo-sqlite](https://docs.expo.dev/versions/latest/sdk/sqlite/) with [Drizzle ORM](https://orm.drizzle.team/) |
+| Security | expo-secure-store (keychain / keystore), expo-local-authentication, [@noble/ciphers](https://github.com/paulmillr/noble-ciphers) and [@noble/hashes](https://github.com/paulmillr/noble-hashes) for encrypted backups |
 | Testing | Jest and React Native Testing Library, Detox and Maestro for end-to-end |
 | Quality | ESLint, TypeScript strict mode, GitHub Actions CI |
 
@@ -62,6 +67,17 @@ npm start
 ```
 
 Then press `a` for Android, `i` for iOS or `w` for web, or scan the QR code with a development build.
+
+The app uses native modules that Expo Go doesn't include (for example `expo-crypto`), so use a development build: `npm run android` / `npm run ios`, or an EAS development build.
+
+### Patched dependencies
+
+`npm install` runs [patch-package](https://github.com/ds300/patch-package), which applies the fixes in [`patches/`](patches):
+
+- `react-native-css-interop`: NativeWind's upgrade warning no longer serialises component props, which crashed on navigation context; also adds the empty `.cache` platform files its Metro transformer expects
+- `expo-sqlite`: on web, query results over 255 bytes were cut short (the result length was written as a single byte), which broke every screen with data
+
+Remove a patch once the upstream package ships the fix.
 
 ## Scripts
 
@@ -89,6 +105,8 @@ features/<domain>/    Everything owned by one domain:
   utils.ts              pure helpers for the domain
 components/
   common/             shared UI kit, imported via `@/components/common`
+                      (TextField, FieldButton, FieldError, ProgressBar, StatusBadge,
+                      SegmentedControl, Section, BottomSheet, ...)
   layouts/            app shell: tab bar, FAB, lock screen, error boundary
 hooks/                cross-cutting hooks (color scheme, theme colors)
 providers/            app-wide providers (modal state)

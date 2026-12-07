@@ -19,7 +19,7 @@ afterEach(() => {
 async function editAndSave(accountName: string) {
   fireEvent.press(await screen.findByLabelText(`Edit ${accountName}`));
   await act(async () => {
-    fireEvent.press(screen.getByText('Update Payment Method'));
+    fireEvent.press(screen.getByText('Update payment method'));
   });
 }
 
@@ -36,7 +36,7 @@ describe('Payment Methods screen', () => {
     fireEvent.press(await screen.findByLabelText('Edit Cash'));
     expect(screen.getByDisplayValue('100')).toBeTruthy();
     await act(async () => {
-      fireEvent.press(screen.getByText('Update Payment Method'));
+      fireEvent.press(screen.getByText('Update payment method'));
     });
 
     await editAndSave('Cash');

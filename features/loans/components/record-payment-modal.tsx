@@ -1,20 +1,15 @@
 import { parseAmount } from '@/lib/utils/currency';
-import { AmountInput, AppButton, BottomSheet, BottomSheetRef, FormScrollView, ThemedText } from '@/components/common';
+import { AmountInput, AppButton, BottomSheet, BottomSheetRef, FieldButton, FieldError, FormScrollView, SheetHeader, TextField, ThemedText } from '@/components/common';
 import { CalendarPicker, toLocalDateStr } from '@/components/common/calendar-picker';
+import { Pressable } from '@/components/common/pressable';
 import { SystemLoanCategoryIds } from '@/features/loans/hooks/use-loans';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { createLoanPayment, LoanWithDetails, toCents } from '@/lib/db/queries';
 import { logger } from '@/lib/logger';
 import { toast } from '@/lib/toast';
 import { POPULAR_CURRENCIES, UserService } from '@/features/user/services/user-service';
-import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  Keyboard,
-  Pressable,
-  TextInput,
-  View,
-} from 'react-native';
+import { Keyboard, View, type TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 interface RecordPaymentModalProps {
@@ -35,9 +30,10 @@ export function RecordPaymentModal({ visible, onClose, onSuccess, loan, currency
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(toLocalDateStr(new Date()));
   const [notes, setNotes] = useState('');
+  const [amountError, setAmountError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
-  const amountInputRef = useRef<import('react-native').TextInput>(null);
+  const amountInputRef = useRef<TextInput>(null);
 
   const isGiven = loan?.type === 'given';
 
@@ -46,12 +42,20 @@ export function RecordPaymentModal({ visible, onClose, onSuccess, loan, currency
       setAmount('');
       setDate(toLocalDateStr(new Date()));
       setNotes('');
+      setAmountError(null);
       const t = setTimeout(() => amountInputRef.current?.focus(), 400);
       return () => clearTimeout(t);
     }
   }, [visible]);
 
   if (!loan) return null;
+
+  const remaining = UserService.formatCurrency(loan.remaining_amount, currencyCode);
+
+  const changeAmount = (v: string) => {
+    setAmount(v);
+    if (amountError) setAmountError(null);
+  };
 
   const handleClose = () => {
     amountInputRef.current?.blur();
@@ -63,11 +67,11 @@ export function RecordPaymentModal({ visible, onClose, onSuccess, loan, currency
   const handleSubmit = async () => {
     const parsed = parseAmount(amount);
     if (!amount || isNaN(parsed) || parsed <= 0) {
-      toast.error('Please enter a valid amount');
+      setAmountError('Enter an amount greater than zero');
       return;
     }
     if (toCents(parsed) > toCents(loan.remaining_amount)) {
-      toast.error(`Amount exceeds remaining ${UserService.formatCurrency(loan.remaining_amount, currencyCode)}`);
+      setAmountError(`Amount exceeds the remaining ${remaining}`);
       return;
     }
     setIsSubmitting(true);
@@ -104,48 +108,32 @@ export function RecordPaymentModal({ visible, onClose, onSuccess, loan, currency
       visible={visible}
       onClose={onClose}
       maxHeight="85%"
-      paddingHorizontal={28}
-      paddingTop={48}
       paddingBottom={insets.bottom + 32}
-      gradientColors={[`${colors.success}14`, `${colors.success}05`, 'transparent']}
       keyboardAvoiding
     >
-      {/* Header */}
-      <View className="flex-row items-center justify-between mb-6">
-        <View className="flex-1">
-          <ThemedText className="text-xl font-black" style={{ color: colors.textPrimary }}>
-            {isGiven ? 'Record Repayment' : 'Record Payment'}
-          </ThemedText>
-          <ThemedText className="text-sm mt-0.5" style={{ color: colors.textMuted }}>
-            {isGiven ? `From ${loan.person_name}` : `To ${loan.person_name}`}
-          </ThemedText>
-        </View>
-        <Pressable onPress={handleClose} className="p-2" hitSlop={4} accessibilityRole="button" accessibilityLabel="Close">
-          <Ionicons name="close" size={24} color={colors.textMuted} />
-        </Pressable>
-      </View>
+      <SheetHeader
+        kicker={isGiven ? `From ${loan.person_name}` : `To ${loan.person_name}`}
+        title={isGiven ? 'Record repayment' : 'Record payment'}
+        onClose={handleClose}
+      />
 
-      {/* Remaining balance info */}
-      <View
-        className="flex-row items-center justify-between px-4 py-3.5 rounded-xl mb-6"
-        style={{ backgroundColor: colors.successBg, borderWidth: 1, borderColor: colors.successBorder }}
-      >
-        <View>
-          <ThemedText type="kicker" style={{ color: colors.successText }}>
-            Remaining
-          </ThemedText>
-          <ThemedText className="text-lg font-black mt-0.5" style={{ color: colors.success, fontFamily: 'SpaceGrotesk_700Bold' }}>
-            {UserService.formatCurrency(loan.remaining_amount, currencyCode)}
+      {/* Remaining balance */}
+      <View className="flex-row items-center justify-between py-3 border-t border-b border-divider dark:border-dark-divider">
+        <View accessible accessibilityLabel={`Remaining ${remaining}`}>
+          <ThemedText type="kicker">Remaining</ThemedText>
+          <ThemedText type="figure" className="text-[22px] leading-7" numberOfLines={1}>
+            {remaining}
           </ThemedText>
         </View>
         <Pressable
-          onPress={() => setAmount(String(loan.remaining_amount))}
-          className="px-3 py-2 rounded-xl"
-          style={{ backgroundColor: `${colors.success}20` }}
+          onPress={() => changeAmount(String(loan.remaining_amount))}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={`Use full amount, ${remaining}`}
+          className="flex-row items-center min-h-[36px] px-3 rounded-full border border-borderStrong dark:border-dark-borderStrong"
+          style={({ pressed }) => pressed && { backgroundColor: colors.backgroundAlt }}
         >
-          <ThemedText className="text-xs font-black" style={{ color: colors.success }}>
-            Full Amount
-          </ThemedText>
+          <ThemedText type="label" style={{ color: colors.primary }}>Full amount</ThemedText>
         </Pressable>
       </View>
 
@@ -153,60 +141,39 @@ export function RecordPaymentModal({ visible, onClose, onSuccess, loan, currency
         <AmountInput
           ref={amountInputRef}
           value={amount}
-          onChange={setAmount}
+          onChange={changeAmount}
           currencySymbol={currencySymbol}
-          color={colors.success}
+          // Money coming back to you reads as income; paying back is plain ink.
+          color={isGiven ? colors.income : undefined}
         />
+        <FieldError message={amountError} className="text-center -mt-3 mb-5" />
 
-        {/* Date */}
-        <View className="mb-4">
-          <ThemedText type="kicker" className="mb-3" style={{ color: colors.textMuted }}>
-            Date
-          </ThemedText>
-          <Pressable
+        <View className="mb-5">
+          <ThemedText type="kicker" className="mb-2">Date</ThemedText>
+          <FieldButton
             onPress={() => setShowDatePicker(true)}
-            className="flex-row items-center px-4 py-3.5 rounded-xl"
-            style={{ backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.inputBorder }}
-          >
-            <Ionicons name="calendar-outline" size={18} color={colors.success} />
-            <ThemedText className="flex-1 ml-3 font-bold" style={{ color: colors.inputText }}>
-              {formatDisplayDate(date)}
-            </ThemedText>
-            <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-          </Pressable>
-        </View>
-
-        {/* Notes */}
-        <View className="mb-8">
-          <ThemedText type="kicker" className="mb-3" style={{ color: colors.textMuted }}>
-            Notes (optional)
-          </ThemedText>
-          <TextInput
-            value={notes}
-            onChangeText={setNotes}
-            placeholder="Add a note..."
-            placeholderTextColor={colors.inputPlaceholder}
-            multiline
-            numberOfLines={2}
-            className="px-4 py-3 rounded-xl"
-            style={{
-              backgroundColor: colors.inputBg,
-              color: colors.inputText,
-              fontFamily: 'PlusJakartaSans_600SemiBold',
-              minHeight: 72,
-              textAlignVertical: 'top',
-              borderWidth: 1,
-              borderColor: colors.inputBorder,
-            }}
+            accessibilityLabel={`Date: ${formatDisplayDate(date)}`}
+            icon="calendar-outline"
+            label={formatDisplayDate(date)}
+            trailing="chevron-forward"
           />
         </View>
 
+        <TextField
+          label="Notes (optional)"
+          value={notes}
+          onChange={setNotes}
+          placeholder="Add a note"
+          multiline
+          numberOfLines={2}
+          containerClassName="mb-8"
+        />
+
         <AppButton
-          label={isGiven ? 'Record Repayment' : 'Record Payment'}
+          label={isGiven ? 'Record repayment' : 'Record payment'}
           onPress={handleSubmit}
           loading={isSubmitting}
           disabled={isSubmitting}
-          color={colors.success}
         />
       </FormScrollView>
     </BottomSheet>

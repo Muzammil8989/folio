@@ -1,24 +1,21 @@
 import { parseAmount } from '@/lib/utils/currency';
-import { AmountInput, BottomSheet, BottomSheetRef, FormScrollView, SheetHeader, ThemedText } from '@/components/common';
+import { AmountInput, AppButton, BottomSheet, BottomSheetRef, FieldError, FormScrollView, SegmentedControl, type SegmentOption, SheetHeader, ThemedText } from '@/components/common';
 import { CalendarPicker, toLocalDateStr } from '@/components/common/calendar-picker';
-import { useThemeColors } from '@/hooks/use-theme-colors';
 import { HouseholdConfig, HouseholdPeriodOverlapError, upsertHouseholdConfig } from '@/lib/db/queries';
 import { logger } from '@/lib/logger';
 import { toast } from '@/lib/toast';
 import { POPULAR_CURRENCIES } from '@/features/user/services/user-service';
-import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useRef, useState } from 'react';
-import {
-    ActivityIndicator,
-    Keyboard,
-    Pressable,
-    TextInput,
-    View,
-} from 'react-native';
+import { Keyboard, TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { DateField } from './date-field';
 
 type Period = 'monthly' | 'weekly' | 'yearly';
-const PERIODS: Period[] = ['monthly', 'weekly', 'yearly'];
+const PERIOD_SEGMENTS: readonly SegmentOption<Period>[] = [
+    { key: 'monthly', label: 'Monthly' },
+    { key: 'weekly', label: 'Weekly' },
+    { key: 'yearly', label: 'Yearly' },
+];
 const PERIOD_NOUN: Record<Period, string> = { monthly: 'month', weekly: 'week', yearly: 'year' };
 
 function formatDay(iso: string) {
@@ -34,9 +31,10 @@ interface IncomeSetupModalProps {
     currencyCode: string;
 }
 
+type Errors = { amount?: string; startDate?: string };
+
 export function IncomeSetupModal({ visible, onClose, onSuccess, existingConfig, currencyCode }: IncomeSetupModalProps) {
     const insets = useSafeAreaInsets();
-    const colors = useThemeColors();
     const currencySymbol = POPULAR_CURRENCIES.find(c => c.code === currencyCode)?.symbol ?? '$';
 
     const [amount, setAmount] = useState('');
@@ -44,6 +42,7 @@ export function IncomeSetupModal({ visible, onClose, onSuccess, existingConfig, 
     const [periodStartDate, setPeriodStartDate] = useState(toLocalDateStr(new Date()));
     const [showCalendar, setShowCalendar] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [errors, setErrors] = useState<Errors>({});
     const amountInputRef = useRef<TextInput>(null);
     const sheetRef = useRef<BottomSheetRef>(null);
 
@@ -55,6 +54,7 @@ export function IncomeSetupModal({ visible, onClose, onSuccess, existingConfig, 
 
     useEffect(() => {
         if (visible) {
+            setErrors({});
             if (existingConfig) {
                 setAmount(String(existingConfig.income_amount));
                 setPeriod(existingConfig.period as Period);
@@ -74,10 +74,15 @@ export function IncomeSetupModal({ visible, onClose, onSuccess, existingConfig, 
         sheetRef.current?.dismiss(onClose);
     };
 
+    const handleAmountChange = (v: string) => {
+        setAmount(v);
+        if (errors.amount) setErrors(e => ({ ...e, amount: undefined }));
+    };
+
     const handleSubmit = async () => {
         const parsed = parseAmount(amount);
         if (!amount || isNaN(parsed) || parsed <= 0) {
-            toast.error('Please enter a valid income amount');
+            setErrors(e => ({ ...e, amount: 'Enter an income above zero' }));
             return;
         }
         setIsSubmitting(true);
@@ -92,8 +97,11 @@ export function IncomeSetupModal({ visible, onClose, onSuccess, existingConfig, 
             onSuccess();
         } catch (e) {
             if (e instanceof HouseholdPeriodOverlapError) {
-                // Starting earlier would pull a month that is already in History back in.
-                toast.error(`Start date must be after ${formatDay(e.lastArchivedEnd)}: earlier months are already in History.`);
+                // Starting earlier would pull a month that is already in history back in.
+                setErrors(prev => ({
+                    ...prev,
+                    startDate: `Start date must be after ${formatDay(e.lastArchivedEnd)}: earlier months are already in history.`,
+                }));
                 return;
             }
             logger.error('IncomeSetupModal: failed to save', e);
@@ -110,7 +118,11 @@ export function IncomeSetupModal({ visible, onClose, onSuccess, existingConfig, 
         return (
             <CalendarPicker
                 selectedDate={periodStartDate}
-                onSelectDate={(d) => { setPeriodStartDate(d); setShowCalendar(false); }}
+                onSelectDate={(d) => {
+                    setPeriodStartDate(d);
+                    setShowCalendar(false);
+                    setErrors(e => ({ ...e, startDate: undefined }));
+                }}
                 onClose={() => setShowCalendar(false)}
                 quickActions={[
                     { label: 'Today', date: toLocalDateStr(new Date()) },
@@ -126,13 +138,12 @@ export function IncomeSetupModal({ visible, onClose, onSuccess, existingConfig, 
             visible={visible}
             onClose={onClose}
             maxHeight="90%"
-            paddingHorizontal={32}
-            paddingTop={48}
             paddingBottom={insets.bottom + 32}
             keyboardAvoiding
         >
             <SheetHeader
-                title={existingConfig ? `This ${periodNoun}'s income` : 'Set Up Household Income'}
+                kicker="Household"
+                title={existingConfig ? `This ${periodNoun}'s income` : 'Set up household income'}
                 onClose={handleClose}
             />
 
@@ -144,72 +155,34 @@ export function IncomeSetupModal({ visible, onClose, onSuccess, existingConfig, 
                 <AmountInput
                     ref={amountInputRef}
                     value={amount}
-                    onChange={setAmount}
+                    onChange={handleAmountChange}
                     currencySymbol={currencySymbol}
                 />
-                <ThemedText className="text-xs mb-6 -mt-2 text-textMuted dark:text-dark-textMuted">
-                    {`Applies to this ${periodNoun} only. Each ${periodNoun} keeps its own income and expenses in History.`}
-                </ThemedText>
-
-                {/* Period */}
-                <View className="mb-6">
-                    <ThemedText type="kicker" className="mb-3" style={{ color: colors.textMuted }}>
-                        Resets Every
+                {errors.amount ? (
+                    <FieldError message={errors.amount} className="-mt-3 mb-6 text-center" />
+                ) : (
+                    <ThemedText type="caption" className="-mt-3 mb-6 text-center">
+                        {`Applies to this ${periodNoun} only. Each ${periodNoun} keeps its own income and expenses in history.`}
                     </ThemedText>
-                    <View className="flex-row gap-2">
-                        {PERIODS.map(p => (
-                            <Pressable
-                                key={p}
-                                onPress={() => setPeriod(p)}
-                                className="flex-1 py-3 rounded-xl items-center"
-                                style={{
-                                    backgroundColor: period === p
-                                        ? colors.primary
-                                        : colors.scheme === 'dark' ? colors.gray800 : colors.gray100,
-                                }}
-                            >
-                                <ThemedText
-                                    className="text-xs font-black"
-                                    style={{ color: period === p ? '#fff' : colors.textSecondary }}
-                                >
-                                    {p.charAt(0).toUpperCase() + p.slice(1)}
-                                </ThemedText>
-                            </Pressable>
-                        ))}
-                    </View>
-                </View>
+                )}
 
-                {/* Period Start Date */}
-                <View className="mb-8">
-                    <ThemedText type="kicker" className="mb-3" style={{ color: colors.textMuted }}>
-                        Period Starts On
-                    </ThemedText>
-                    <Pressable
-                        onPress={() => setShowCalendar(true)}
-                        className="flex-row items-center px-4 py-3.5 rounded-xl"
-                        style={{ backgroundColor: colors.scheme === 'dark' ? colors.gray800 : colors.gray100 }}
-                    >
-                        <Ionicons name="calendar-outline" size={18} color={colors.primary} />
-                        <ThemedText className="flex-1 ml-3 font-bold" style={{ color: colors.textPrimary }}>
-                            {formattedStartDate}
-                        </ThemedText>
-                        <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-                    </Pressable>
-                </View>
+                <ThemedText type="kicker" className="mb-1">Resets every</ThemedText>
+                <SegmentedControl options={PERIOD_SEGMENTS} value={period} onChange={setPeriod} className="mb-6" />
 
-                {/* Submit */}
-                <Pressable
+                <DateField
+                    label="Period starts on"
+                    value={formattedStartDate}
+                    onPress={() => setShowCalendar(true)}
+                    error={errors.startDate}
+                    containerClassName="mb-7"
+                />
+
+                <AppButton
+                    label={existingConfig ? 'Update income' : 'Save & start tracking'}
                     onPress={handleSubmit}
+                    loading={isSubmitting}
                     disabled={isSubmitting}
-                    className="w-full py-4 rounded-xl items-center bg-primary shadow-lg shadow-primary/20"
-                >
-                    {isSubmitting
-                        ? <ActivityIndicator color="#fff" />
-                        : <ThemedText className="font-black text-base text-white">
-                            {existingConfig ? 'Update Income' : 'Save & Start Tracking'}
-                        </ThemedText>
-                    }
-                </Pressable>
+                />
             </FormScrollView>
         </BottomSheet>
     );

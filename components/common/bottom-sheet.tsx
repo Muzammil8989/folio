@@ -1,6 +1,5 @@
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { MAX_CONTENT_WIDTH } from '@/hooks/use-content-width';
-import { LinearGradient } from 'expo-linear-gradient';
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
@@ -25,7 +24,6 @@ export interface BottomSheetProps {
     onClose: () => void;
     children: React.ReactNode;
     maxHeight?: `${number}%` | number;
-    gradientColors?: readonly [string, string, ...string[]];
     paddingHorizontal?: number;
     paddingTop?: number;
     paddingBottom?: number;
@@ -42,11 +40,10 @@ export const BottomSheet = forwardRef<BottomSheetRef, BottomSheetProps>(
             onClose,
             children,
             maxHeight = '90%',
-            gradientColors,
-            paddingHorizontal = 32,
-            paddingTop = 48,
+            paddingHorizontal = 24,
+            paddingTop = 16,
             paddingBottom = 64,
-            borderTopRadius = 48,
+            borderTopRadius = 24,
             backgroundColor,
             showHandle = true,
             keyboardAvoiding = true,
@@ -85,12 +82,12 @@ export const BottomSheet = forwardRef<BottomSheetRef, BottomSheetProps>(
         const resolvedBg = backgroundColor ?? colors.surface;
 
         const dismiss = useCallback((onDone?: () => void) => {
-            sheetY.value = withTiming(windowHeight, { duration: 300, easing: Easing.in(Easing.cubic) });
-            backdropOpacity.value = withTiming(0, { duration: 280 });
+            sheetY.value = withTiming(windowHeight, { duration: 240, easing: Easing.in(Easing.cubic) });
+            backdropOpacity.value = withTiming(0, { duration: 220 });
             setTimeout(() => {
                 sheetY.value = windowHeight;
                 if (onDone) { onDone(); } else { onClose(); }
-            }, 320);
+            }, 250);
         // sheetY and backdropOpacity are stable Reanimated refs
         // eslint-disable-next-line react-hooks/exhaustive-deps
         }, [onClose, windowHeight]);
@@ -99,7 +96,7 @@ export const BottomSheet = forwardRef<BottomSheetRef, BottomSheetProps>(
 
         useEffect(() => {
             if (visible) {
-                backdropOpacity.value = withTiming(1, { duration: 300 });
+                backdropOpacity.value = withTiming(1, { duration: 220 });
                 sheetY.value = withSpring(0, { damping: 22, stiffness: 200, mass: 0.8 });
             }
         // sheetY and backdropOpacity are stable Reanimated refs
@@ -126,12 +123,6 @@ export const BottomSheet = forwardRef<BottomSheetRef, BottomSheetProps>(
                     },
                 ]}
             >
-                {!!gradientColors && (
-                    <LinearGradient
-                        colors={gradientColors}
-                        style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 160 }}
-                    />
-                )}
                 {showHandle && (
                     <View
                         style={{

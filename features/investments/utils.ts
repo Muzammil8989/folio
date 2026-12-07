@@ -516,6 +516,12 @@ export function formatSigned(n: number, fmt: (n: number) => string): string {
     return `${n < 0 ? '−' : '+'}${fmt(Math.abs(n))}`;
 }
 
+/** ▲ gain, ▼ loss, – flat (under half a cent), matching StatFigure. */
+export function directionGlyph(n: number): string {
+    if (Math.abs(n) < 0.005) return '–';
+    return n > 0 ? '▲' : '▼';
+}
+
 /** "+12.4%" / "−3.0%" / "—". */
 export function formatPct(pct: number | null): string {
     if (pct == null || !Number.isFinite(pct)) return '—';

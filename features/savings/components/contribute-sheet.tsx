@@ -1,4 +1,4 @@
-import { AmountInput, AppButton, BottomSheet, BottomSheetRef, SegmentedControl, SheetHeader, ThemedText, toLocalDateStr } from '@/components/common';
+import { AmountInput, AppButton, BottomSheet, BottomSheetRef, FieldError, SegmentedControl, SheetHeader, ThemedText, toLocalDateStr } from '@/components/common';
 import { Pressable } from '@/components/common/pressable';
 import { useAccounts } from '@/features/accounts/hooks/use-accounts';
 import { NotificationService } from '@/features/notifications/services/notification-service';
@@ -39,6 +39,8 @@ export function ContributeSheet({ goal, currency, onClose, onSuccess }: Contribu
     const [accountId, setAccountId] = useState<number | null>(null);
     const [showPicker, setShowPicker] = useState(false);
     const [saving, setSaving] = useState(false);
+    // The sheet is mounted per open, so errors start empty every time.
+    const [errors, setErrors] = useState<{ amount?: string; account?: string }>({});
     const amountInputRef = useRef<TextInput>(null);
     const sheetRef = useRef<BottomSheetRef>(null);
 
@@ -64,21 +66,19 @@ export function ContributeSheet({ goal, currency, onClose, onSuccess }: Contribu
 
     const handleSave = async () => {
         const val = parseAmount(amount);
-        if (isNaN(val) || val <= 0) { toast.error('Enter a valid amount'); return; }
-        if (!accountId) { toast.error('Choose an account'); return; }
         const cents = Math.round(val * 100);
-        if (deposit && cents > Math.round(remaining * 100)) {
-            toast.error(`Only ${UserService.formatCurrency(remaining, currency)} left to reach this goal`);
-            return;
+        let amountError: string | undefined;
+        if (isNaN(val) || val <= 0) amountError = 'Enter a valid amount';
+        else if (deposit && cents > Math.round(remaining * 100)) {
+            amountError = `Only ${UserService.formatCurrency(remaining, currency)} left to reach this goal`;
+        } else if (!deposit && cents > Math.round(goal.saved_amount * 100)) {
+            amountError = `Only ${UserService.formatCurrency(goal.saved_amount, currency)} saved in this goal`;
+        } else if (deposit && account && cents > Math.round(account.balance * 100) && account.type !== 'credit') {
+            amountError = `Not enough in ${account.name}. Available: ${UserService.formatCurrency(Math.max(0, account.balance), currency)}`;
         }
-        if (!deposit && cents > Math.round(goal.saved_amount * 100)) {
-            toast.error(`Only ${UserService.formatCurrency(goal.saved_amount, currency)} saved in this goal`);
-            return;
-        }
-        if (deposit && account && Math.round(val * 100) > Math.round(account.balance * 100) && account.type !== 'credit') {
-            toast.error(`Not enough in ${account.name}. Available: ${UserService.formatCurrency(Math.max(0, account.balance), currency)}`);
-            return;
-        }
+        const accountError = accountId ? undefined : 'Choose an account';
+        setErrors({ amount: amountError, account: accountError });
+        if (amountError || !accountId) return;
 
         setSaving(true);
         try {
@@ -125,26 +125,40 @@ export function ContributeSheet({ goal, currency, onClose, onSuccess }: Contribu
                             { key: 'withdraw', label: 'Withdraw' },
                         ]}
                         value={direction}
-                        onChange={d => { setDirection(d); setAmount(''); }}
+                        onChange={d => { setDirection(d); setAmount(''); setErrors({}); }}
                         className="mb-1"
                     />
                 )}
 
-                <AmountInput ref={amountInputRef} value={amount} onChange={setAmount} placeholder="0" fontSize={36} />
+                <AmountInput
+                    ref={amountInputRef}
+                    value={amount}
+                    onChange={v => { setAmount(v); if (errors.amount) setErrors(e => ({ ...e, amount: undefined })); }}
+                    placeholder="0"
+                    fontSize={36}
+                />
 
-                <ThemedText type="caption" className="text-center -mt-2 mb-5" style={{ fontVariant: ['tabular-nums'] }}>
-                    {deposit
-                        ? `${UserService.formatCurrency(remaining, currency)} left to reach ${UserService.formatCurrency(goal.target_amount, currency)}`
-                        : `${UserService.formatCurrency(goal.saved_amount, currency)} saved in this goal`}
-                </ThemedText>
+                <View className="-mt-2 mb-5">
+                    <FieldError message={errors.amount} className="text-center mb-1" />
+                    <ThemedText type="caption" className="text-center" style={{ fontVariant: ['tabular-nums'] }}>
+                        {deposit
+                            ? `${UserService.formatCurrency(remaining, currency)} left to reach ${UserService.formatCurrency(goal.target_amount, currency)}`
+                            : `${UserService.formatCurrency(goal.saved_amount, currency)} saved in this goal`}
+                    </ThemedText>
+                </View>
 
                 <ThemedText type="kicker" className="mb-2">{deposit ? 'From account' : 'Into account'}</ThemedText>
                 <Pressable
                     onPress={() => setShowPicker(true)}
                     accessibilityRole="button"
                     accessibilityLabel={`${deposit ? 'From' : 'Into'} account: ${account?.name ?? 'none selected'}`}
-                    className="h-12 rounded-xl px-3.5 flex-row items-center border mb-6"
-                    style={({ pressed }) => ({ backgroundColor: pressed ? colors.backgroundAlt : colors.surface, borderColor: colors.borderStrong })}
+                    accessibilityHint={errors.account}
+                    className="h-12 rounded-xl px-3.5 flex-row items-center"
+                    style={({ pressed }) => ({
+                        backgroundColor: pressed ? colors.backgroundAlt : colors.surface,
+                        borderColor: errors.account ? colors.expense : colors.borderStrong,
+                        borderWidth: errors.account ? 1.5 : 1,
+                    })}
                 >
                     <Ionicons name={(account?.icon as IoniconsName) || 'wallet-outline'} size={16} color={account?.color || colors.textSecondary} style={{ marginRight: 8 }} />
                     <ThemedText type="label" className="flex-1 text-[14px]" numberOfLines={1}>{account?.name ?? 'Choose'}</ThemedText>
@@ -155,6 +169,8 @@ export function ContributeSheet({ goal, currency, onClose, onSuccess }: Contribu
                     )}
                     <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
                 </Pressable>
+                <FieldError message={errors.account} className="mt-1.5" />
+                <View className="h-6" />
 
                 <AppButton
                     label={deposit ? 'Save to goal' : 'Withdraw'}
@@ -169,7 +185,12 @@ export function ContributeSheet({ goal, currency, onClose, onSuccess }: Contribu
                 visible={showPicker}
                 accounts={accounts}
                 selectedAccountId={accountId}
-                onSelect={(id) => { setAccountId(id); setShowPicker(false); }}
+                onSelect={(id) => {
+                    setAccountId(id);
+                    // A different account can also fix "Not enough in …".
+                    setErrors({});
+                    setShowPicker(false);
+                }}
                 onClose={() => setShowPicker(false)}
             />
         </>

@@ -1,7 +1,17 @@
-import { AppModal, EmptyState, Fab, ScreenHeader, ThemedText } from '@/components/common';
+import {
+    AppButton,
+    AppModal,
+    EmptyState,
+    Fab,
+    HeaderIconButton,
+    Rule,
+    ScreenHeader,
+    ThemedText,
+} from '@/components/common';
 import { IncomeCard } from '@/features/household/components/income-card';
 import { SummaryBar } from '@/features/household/components/summary-bar';
 import { ExpenseItem } from '@/features/household/components/expense-item';
+import { HouseholdPeriodSkeleton } from '@/features/household/components/household-skeleton';
 import { IncomeSetupModal } from '@/features/household/components/income-setup-modal';
 import { AddExpenseModal } from '@/features/household/components/add-expense-modal';
 import { TransferModal } from '@/features/household/components/transfer-modal';
@@ -17,13 +27,7 @@ import { NotificationService } from '@/features/notifications/services/notificat
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useCallback, useState } from 'react';
-import {
-    ActivityIndicator,
-    FlatList,
-    ListRenderItem,
-    Pressable,
-    View,
-} from 'react-native';
+import { FlatList, ListRenderItem, View } from 'react-native';
 import Animated, { Easing, FadeInDown, FadeInUp, FadeOutDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MAX_CONTENT_WIDTH } from '@/hooks/use-content-width';
@@ -74,32 +78,15 @@ function DeleteConfirmSheet({
                     </View>
 
                     <ThemedText type="headline" className="text-center mb-2" accessibilityRole="header">
-                        Delete Expense?
+                        Delete expense?
                     </ThemedText>
-                    <ThemedText className="text-sm text-center mb-8 text-textMuted dark:text-dark-textMuted">
+                    <ThemedText className="text-[15px] text-center text-textSecondary dark:text-dark-textSecondary leading-6 mb-7 px-2">
                         “{expense.categoryName ?? 'Expense'}” will be permanently removed.
                     </ThemedText>
 
-                    <View className="gap-3">
-                        <Pressable
-                            onPress={onConfirm}
-                            disabled={isDeleting}
-                            className="w-full py-4 rounded-xl items-center"
-                            style={{ backgroundColor: colors.error }}
-                        >
-                            {isDeleting
-                                ? <ActivityIndicator color="#fff" />
-                                : <ThemedText className="font-semibold text-base text-white">Delete</ThemedText>
-                            }
-                        </Pressable>
-                        <Pressable
-                            onPress={onCancel}
-                            className="w-full py-4 rounded-xl items-center bg-backgroundAlt dark:bg-dark-backgroundAlt"
-                        >
-                            <ThemedText className="font-semibold text-base text-textPrimary dark:text-dark-textPrimary">
-                                Cancel
-                            </ThemedText>
-                        </Pressable>
+                    <View className="flex-row gap-3">
+                        <AppButton label="Cancel" onPress={onCancel} variant="secondary" flex />
+                        <AppButton label="Delete" onPress={onConfirm} variant="destructive" loading={isDeleting} disabled={isDeleting} flex />
                     </View>
                 </Animated.View>
             </View>
@@ -127,42 +114,22 @@ function NewPeriodIncomeBanner({
     const noun = PERIOD_NOUN[period];
     return (
         <View
-            className="p-4 rounded-xl mb-4"
-            style={{ backgroundColor: `${colors.primary}12`, borderWidth: 1, borderColor: `${colors.primary}30` }}
+            className="p-4 rounded-xl mb-6"
+            style={{ backgroundColor: colors.infoBg }}
             accessibilityRole="alert"
         >
-            <View className="flex-row items-center gap-2 mb-1">
-                <Ionicons name="calendar-outline" size={16} color={colors.primary} />
-                <ThemedText className="font-semibold text-sm" style={{ color: colors.primary }}>
+            <View className="flex-row items-center mb-1">
+                <Ionicons name="calendar-outline" size={16} color={colors.infoText} style={{ marginRight: 8 }} />
+                <ThemedText type="label" style={{ color: colors.infoText }}>
                     {`New ${noun} started`}
                 </ThemedText>
             </View>
-            <ThemedText className="text-xs mb-3 text-textSecondary dark:text-dark-textSecondary">
-                {`Last ${noun} was saved to History. Set this ${noun}'s household income: it is ${amount} for now, the same as last ${noun}.`}
+            <ThemedText className="text-[13px] leading-5 mb-3" style={{ color: colors.infoText }}>
+                {`Last ${noun} was saved to history. Set this ${noun}'s household income: it is ${amount} for now, the same as last ${noun}.`}
             </ThemedText>
             <View className="flex-row gap-2">
-                <Pressable
-                    onPress={onKeep}
-                    disabled={busy}
-                    accessibilityRole="button"
-                    className="flex-1 py-2.5 rounded-xl items-center"
-                    style={{ backgroundColor: colors.primary }}
-                >
-                    {busy
-                        ? <ActivityIndicator color="#fff" />
-                        : <ThemedText className="text-xs font-semibold text-white">{`Keep ${amount}`}</ThemedText>}
-                </Pressable>
-                <Pressable
-                    onPress={onChange}
-                    disabled={busy}
-                    accessibilityRole="button"
-                    className="flex-1 py-2.5 rounded-xl items-center"
-                    style={{ borderWidth: 1, borderColor: colors.primary }}
-                >
-                    <ThemedText className="text-xs font-semibold" style={{ color: colors.primary }}>
-                        Change amount
-                    </ThemedText>
-                </Pressable>
+                <AppButton label={`Keep ${amount}`} onPress={onKeep} size="sm" loading={busy} disabled={busy} flex />
+                <AppButton label="Change amount" onPress={onChange} size="sm" variant="secondary" disabled={busy} flex />
             </View>
         </View>
     );
@@ -246,43 +213,34 @@ export default function HouseholdScreen() {
             {/* Header stays put; only the content below it scrolls */}
             <View style={{ paddingTop: insets.top }}>
                 <ScreenHeader
-                    title="Household Budget"
+                    title="Household budget"
                     subtitle="Track home expenses separately"
                     right={
                         <View className="flex-row items-center gap-2">
                             {config && (
-                                <Pressable
-                                    onPress={() => setExportVisible(true)}
-                                    accessibilityRole="button"
+                                <HeaderIconButton
+                                    icon="share-outline"
                                     accessibilityLabel="Export this period as PDF or Excel"
-                                    className="w-11 h-11 rounded-xl items-center justify-center"
-                                    style={{ borderWidth: 1, borderColor: colors.borderStrong }}
-                                    hitSlop={6}
-                                >
-                                    <Ionicons name="share-outline" size={20} color={colors.primary} />
-                                </Pressable>
+                                    onPress={() => setExportVisible(true)}
+                                />
                             )}
-                            <Pressable
+                            <HeaderIconButton
+                                icon="time-outline"
+                                accessibilityLabel="Household history"
                                 onPress={() => router.push('/household-history')}
-                                className="w-11 h-11 rounded-xl items-center justify-center"
-                                style={{ borderWidth: 1, borderColor: colors.borderStrong }}
-                                hitSlop={6}
-                            >
-                                <Ionicons name="time-outline" size={20} color={colors.primary} />
-                            </Pressable>
-                            {!config && (
-                                <Pressable
+                            />
+                            {!config && !loading && (
+                                <HeaderIconButton
+                                    icon="add"
+                                    accessibilityLabel="Set up household budget"
                                     onPress={() => setIncomeModalVisible(true)}
-                                    className="w-11 h-11 rounded-xl bg-primary items-center justify-center"
-                                >
-                                    <Ionicons name="add" size={24} color="#fff" />
-                                </Pressable>
+                                />
                             )}
                         </View>
                     }
                 />
             </View>
-            {/* Single scroller: summary cards are the list header, expenses are virtualized rows */}
+            {/* Single scroller: summary is the list header, expenses are virtualized rows */}
             <FlatList
                 className="flex-1"
                 data={loading || !config ? [] : expenses}
@@ -292,7 +250,6 @@ export default function HouseholdScreen() {
                 showsVerticalScrollIndicator={false}
                 ListHeaderComponent={
                     loading || !config ? null : (
-                        /* ── Main Content ── */
                         <Animated.View
                             style={{ paddingHorizontal: 20 }}
                             entering={FadeInDown.duration(350).easing(Easing.out(Easing.cubic))}
@@ -308,7 +265,6 @@ export default function HouseholdScreen() {
                                 />
                             )}
 
-                            {/* Income Card */}
                             <IncomeCard
                                 config={config}
                                 periodRange={periodRange}
@@ -316,46 +272,39 @@ export default function HouseholdScreen() {
                                 onEdit={() => setIncomeModalVisible(true)}
                             />
 
-                            {/* Summary Bar */}
                             <SummaryBar summary={summary} currencyCode={currencyCode} />
 
-                            {/* Transfer Button */}
                             {summary.remaining > 0 && (
-                                <Pressable
-                                    onPress={() => setTransferVisible(true)}
-                                    className="flex-row items-center justify-center gap-2 py-3.5 rounded-xl mb-4"
-                                    style={{
-                                        backgroundColor: `${colors.success}15`,
-                                        borderWidth: 1,
-                                        borderColor: `${colors.success}35`,
-                                    }}
-                                >
-                                    <Ionicons name="swap-horizontal" size={16} color={colors.success} />
-                                    <ThemedText className="font-semibold text-sm" style={{ color: colors.success }}>
-                                        Transfer Remaining to Account
-                                    </ThemedText>
-                                </Pressable>
+                                <View className="mb-2">
+                                    <AppButton
+                                        label="Transfer remaining to account"
+                                        icon="swap-horizontal"
+                                        variant="secondary"
+                                        size="sm"
+                                        onPress={() => setTransferVisible(true)}
+                                    />
+                                </View>
                             )}
 
-                            {/* Over budget banner */}
                             {summary.remaining < 0 && (
                                 <View
-                                    className="flex-row items-center gap-2 py-3 px-4 rounded-xl mb-4"
-                                    style={{ backgroundColor: `${colors.error}12` }}
+                                    className="flex-row items-center py-3 px-4 rounded-xl mb-2"
+                                    style={{ backgroundColor: colors.errorBg }}
+                                    accessibilityRole="alert"
                                 >
-                                    <Ionicons name="warning-outline" size={16} color={colors.expense} />
-                                    <ThemedText className="text-xs font-semibold flex-1" style={{ color: colors.expense }}>
+                                    <Ionicons name="alert-circle-outline" size={16} color={colors.errorText} style={{ marginRight: 8 }} />
+                                    <ThemedText type="label" className="flex-1" style={{ color: colors.errorText }}>
                                         Over budget by {UserService.formatCurrency(Math.abs(summary.remaining), currencyCode)}
                                     </ThemedText>
                                 </View>
                             )}
 
-                            {/* Section label */}
-                            <View className="flex-row items-center justify-between mb-3">
-                                <ThemedText type="kicker">
-                                    Expenses This Period
+                            <Rule className="mt-5 mb-4" />
+                            <View className="flex-row items-end justify-between">
+                                <ThemedText type="headline" className="text-xl leading-7" accessibilityRole="header">
+                                    Expenses this period
                                 </ThemedText>
-                                <ThemedText className="text-xs font-medium text-textMuted dark:text-dark-textMuted">
+                                <ThemedText type="caption" className="mb-1">
                                     {expenses.length} {expenses.length === 1 ? 'item' : 'items'}
                                 </ThemedText>
                             </View>
@@ -363,29 +312,28 @@ export default function HouseholdScreen() {
                     )
                 }
                 ListEmptyComponent={
-                    <View className="px-5">
-                        {loading ? (
-                            <View className="py-24 items-center">
-                                <ActivityIndicator size="large" color={colors.primary} />
-                            </View>
-                        ) : !config ? (
-                            <EmptyState
-                                icon="home-outline"
-                                title="Set Up Household Budget"
-                                subtitle={`Track your home expenses separately.\nSet this month's income and log household expenses against it. Every month keeps its own income and expenses in History.`}
-                                actionLabel="Get Started"
-                                onAction={() => setIncomeModalVisible(true)}
-                                iconColor={colors.primary}
-                            />
-                        ) : (
-                            <EmptyState
-                                icon="receipt-outline"
-                                title="No Expenses Yet"
-                                subtitle="Tap + to log your first home expense."
-                                compact
-                            />
-                        )}
-                    </View>
+                    loading ? (
+                        <HouseholdPeriodSkeleton />
+                    ) : (
+                        <View className="px-5">
+                            {!config ? (
+                                <EmptyState
+                                    icon="home-outline"
+                                    title="Set up household budget"
+                                    subtitle={`Track your home expenses separately.\nSet this month's income and log household expenses against it. Every month keeps its own income and expenses in history.`}
+                                    actionLabel="Get started"
+                                    onAction={() => setIncomeModalVisible(true)}
+                                />
+                            ) : (
+                                <EmptyState
+                                    icon="receipt-outline"
+                                    title="No expenses yet"
+                                    subtitle="Tap + to log your first home expense."
+                                    compact
+                                />
+                            )}
+                        </View>
+                    )
                 }
             />
 

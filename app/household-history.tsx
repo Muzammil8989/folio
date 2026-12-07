@@ -1,7 +1,18 @@
-import { EmptyState, ScreenHeader, ThemedText } from '@/components/common';
+import {
+    EmptyState,
+    HeaderIconButton,
+    ProgressBar,
+    Rule,
+    ScreenHeader,
+    SegmentedControl,
+    ThemedText,
+    type SegmentOption,
+} from '@/components/common';
+import { Pressable } from '@/components/common/pressable';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { formatPeriodRange } from '@/features/household/hooks/use-household';
 import { HouseholdExportSheet } from '@/features/household/components/household-export-sheet';
+import { HouseholdHistorySkeleton } from '@/features/household/components/household-skeleton';
 import { useUser } from '@/features/user/context/user-context';
 import { isDbReady } from '@/lib/db/db-client';
 import {
@@ -15,7 +26,7 @@ import { UserService } from '@/features/user/services/user-service';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import React, { memo, useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, ListRenderItem, Pressable, View } from 'react-native';
+import { Alert, FlatList, ListRenderItem, View } from 'react-native';
 import Animated, { Easing, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -26,7 +37,7 @@ const PERIOD_LABELS: Record<string, string> = {
 };
 
 type HistoryFilter = 'all' | 'monthly' | 'weekly' | 'yearly';
-const FILTERS: { key: HistoryFilter; label: string }[] = [
+const FILTERS: readonly SegmentOption<HistoryFilter>[] = [
     { key: 'all', label: 'All' },
     { key: 'monthly', label: 'Monthly' },
     { key: 'weekly', label: 'Weekly' },
@@ -36,6 +47,34 @@ const FILTERS: { key: HistoryFilter; label: string }[] = [
 const formatRange = formatPeriodRange;
 
 const keyExtractor = (entry: HouseholdPeriodHistory) => String(entry.id);
+
+/** One figure column in a history row. */
+function RowFigure({
+    label,
+    value,
+    align,
+    color,
+}: {
+    label: string;
+    value: string;
+    align: 'flex-start' | 'center' | 'flex-end';
+    color?: string;
+}) {
+    return (
+        <View className="flex-1" style={{ alignItems: align }}>
+            <ThemedText type="kicker" className="mb-0.5" numberOfLines={1}>{label}</ThemedText>
+            <ThemedText
+                type="figure"
+                className="text-[15px]"
+                style={color ? { color } : undefined}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+            >
+                {value}
+            </ThemedText>
+        </View>
+    );
+}
 
 const HistoryRow = memo(function HistoryRow({
     entry,
@@ -48,93 +87,62 @@ const HistoryRow = memo(function HistoryRow({
 }) {
     const colors = useThemeColors();
     const isOver = entry.remaining_amount < 0;
-    const remainingColor = isOver ? colors.error : colors.success;
+    const overColor = isOver ? colors.expense : undefined;
     const pctUsed = entry.income_amount > 0
         ? Math.min((entry.spent_amount / entry.income_amount) * 100, 100)
         : 0;
+    const range = formatRange(entry.start_date, entry.end_date);
 
     return (
         <Pressable
             onPress={() => router.push({ pathname: '/household-period', params: { id: String(entry.id) } })}
             accessibilityRole="button"
-            accessibilityLabel={`${formatRange(entry.start_date, entry.end_date)}: open this period's expenses`}
-            className="rounded-xl p-4 mb-3"
-            style={{ backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.divider }}
+            accessibilityLabel={`${range}: open this period's expenses`}
+            className="py-4 border-b border-divider dark:border-dark-divider"
+            style={({ pressed }) => pressed && { backgroundColor: colors.backgroundAlt }}
         >
-            <View className="flex-row items-center justify-between mb-2">
-                <View className="flex-row items-center gap-2 flex-1">
-                    <Ionicons name="calendar-outline" size={14} color={colors.textMuted} />
-                    <ThemedText
-                        type="kicker"
-                        numberOfLines={1}
-                    >
-                        {PERIOD_LABELS[entry.period] ?? entry.period} · {formatRange(entry.start_date, entry.end_date)}
-                    </ThemedText>
-                </View>
+            <View className="flex-row items-center mb-2">
+                <ThemedText type="kicker" className="flex-1" numberOfLines={1}>
+                    {PERIOD_LABELS[entry.period] ?? entry.period} · {range}
+                </ThemedText>
                 <Pressable
                     onPress={() => onDelete(entry)}
-                    hitSlop={8}
                     accessibilityRole="button"
                     accessibilityLabel="Delete this period from history"
-                    className="w-8 h-8 items-center justify-center rounded-lg"
+                    className="w-11 h-11 -my-2 items-center justify-center rounded-full"
+                    style={({ pressed }) => pressed && { backgroundColor: colors.backgroundAlt }}
                 >
                     <Ionicons name="trash-outline" size={16} color={colors.textMuted} />
                 </Pressable>
                 <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
             </View>
 
-            <View className="flex-row items-center justify-between mt-1">
-                <View className="flex-1">
-                    <ThemedText type="kicker" className="mb-0.5">
-                        Income
-                    </ThemedText>
-                    <ThemedText className="text-base font-semibold text-textPrimary dark:text-dark-textPrimary" numberOfLines={1} adjustsFontSizeToFit>
-                        {UserService.formatCurrency(entry.income_amount, currencyCode)}
-                    </ThemedText>
-                </View>
-
+            <View className="flex-row items-center">
+                <RowFigure
+                    label="Income"
+                    value={UserService.formatCurrency(entry.income_amount, currencyCode)}
+                    align="flex-start"
+                />
                 <View className="w-px h-8 bg-divider dark:bg-dark-divider mx-3" />
-
-                <View className="flex-1 items-center">
-                    <ThemedText type="kicker" className="mb-0.5">
-                        Spent
-                    </ThemedText>
-                    <ThemedText
-                        className="text-base font-semibold"
-                        style={{ color: entry.spent_amount > 0 ? colors.error : colors.textPrimary }}
-                        numberOfLines={1}
-                        adjustsFontSizeToFit
-                    >
-                        {UserService.formatCurrency(entry.spent_amount, currencyCode)}
-                    </ThemedText>
-                </View>
-
+                <RowFigure
+                    label="Spent"
+                    value={UserService.formatCurrency(entry.spent_amount, currencyCode)}
+                    align="center"
+                    color={overColor}
+                />
                 <View className="w-px h-8 bg-divider dark:bg-dark-divider mx-3" />
-
-                <View className="flex-1 items-end">
-                    <ThemedText type="kicker" className="mb-0.5">
-                        {isOver ? 'Over' : 'Left'}
-                    </ThemedText>
-                    <ThemedText
-                        className="text-base font-semibold"
-                        style={{ color: remainingColor }}
-                        numberOfLines={1}
-                        adjustsFontSizeToFit
-                    >
-                        {UserService.formatCurrency(Math.abs(entry.remaining_amount), currencyCode)}
-                    </ThemedText>
-                </View>
+                <RowFigure
+                    label={isOver ? 'Over' : 'Left'}
+                    value={UserService.formatCurrency(Math.abs(entry.remaining_amount), currencyCode)}
+                    align="flex-end"
+                    color={overColor}
+                />
             </View>
 
             {entry.income_amount > 0 && (
                 <View className="mt-3">
-                    <View className="h-1.5 bg-borderStrong dark:bg-dark-borderStrong rounded-full overflow-hidden">
-                        <View
-                            style={{ width: `${pctUsed}%`, backgroundColor: remainingColor }}
-                            className="h-full rounded-full"
-                        />
-                    </View>
-                    <ThemedText className="text-[11px] font-semibold text-textMuted dark:text-dark-textMuted text-right mt-1">
+                    <ProgressBar percent={pctUsed} height={4} color={overColor ?? colors.primary} />
+                    <ThemedText type="caption" className="text-right mt-1.5" style={{ fontVariant: ['tabular-nums'] }}>
                         {Math.round(pctUsed)}% used · {entry.expense_count} {entry.expense_count === 1 ? 'expense' : 'expenses'}
                     </ThemedText>
                 </View>
@@ -144,7 +152,6 @@ const HistoryRow = memo(function HistoryRow({
 });
 
 export default function HouseholdHistoryScreen() {
-    const colors = useThemeColors();
     const insets = useSafeAreaInsets();
     const { profile } = useUser();
     const currencyCode = profile.currency;
@@ -181,7 +188,7 @@ export default function HouseholdHistoryScreen() {
             ? ` Its ${entry.expense_count} ${entry.expense_count === 1 ? 'expense' : 'expenses'} will be deleted too.`
             : '';
         Alert.alert(
-            'Delete from History?',
+            'Delete from history?',
             `${formatRange(entry.start_date, entry.end_date)} will be removed.${expenses}`,
             [
                 { text: 'Cancel', style: 'cancel' },
@@ -217,23 +224,18 @@ export default function HouseholdHistoryScreen() {
             {/* Header stays put; only the content below it scrolls */}
             <View style={{ paddingTop: insets.top }}>
                 <ScreenHeader
-                    title="Household History"
+                    title="Household history"
                     subtitle="Every past month, with its own income and expenses"
                     right={
-                        <Pressable
-                            onPress={() => setExportVisible(true)}
-                            accessibilityRole="button"
+                        <HeaderIconButton
+                            icon="share-outline"
                             accessibilityLabel="Export all periods as PDF or Excel"
-                            className="w-11 h-11 rounded-xl items-center justify-center"
-                            style={{ borderWidth: 1, borderColor: colors.borderStrong }}
-                            hitSlop={6}
-                        >
-                            <Ionicons name="share-outline" size={20} color={colors.primary} />
-                        </Pressable>
+                            onPress={() => setExportVisible(true)}
+                        />
                     }
                 />
             </View>
-            {/* Single scroller: filter chips are the list header, periods are virtualized rows */}
+            {/* Single scroller: the filter is the list header, periods are virtualized rows */}
             <FlatList
                 className="flex-1"
                 data={hasEntries ? filtered : []}
@@ -247,37 +249,14 @@ export default function HouseholdHistoryScreen() {
                             style={{ paddingHorizontal: 20 }}
                             entering={FadeInDown.duration(350).easing(Easing.out(Easing.cubic))}
                         >
-                            {/* Period filter chips */}
-                            <View className="flex-row gap-2 mb-4">
-                                {FILTERS.map(f => {
-                                    const active = filter === f.key;
-                                    return (
-                                        <Pressable
-                                            key={f.key}
-                                            onPress={() => setFilter(f.key)}
-                                            className="flex-1 py-2 rounded-xl items-center"
-                                            style={{
-                                                backgroundColor: active
-                                                    ? colors.primary
-                                                    : colors.scheme === 'dark' ? colors.gray800 : colors.gray100,
-                                            }}
-                                        >
-                                            <ThemedText
-                                                className="text-xs font-bold"
-                                                style={{ color: active ? '#fff' : colors.textSecondary }}
-                                            >
-                                                {f.label}
-                                            </ThemedText>
-                                        </Pressable>
-                                    );
-                                })}
-                            </View>
+                            <SegmentedControl options={FILTERS} value={filter} onChange={setFilter} />
 
-                            <View className="flex-row items-center justify-between mb-3">
-                                <ThemedText type="kicker">
-                                    Archived Periods
+                            <Rule className="mt-6 mb-4" />
+                            <View className="flex-row items-end justify-between">
+                                <ThemedText type="headline" className="text-xl leading-7" accessibilityRole="header">
+                                    Archived periods
                                 </ThemedText>
-                                <ThemedText className="text-xs font-medium text-textMuted dark:text-dark-textMuted">
+                                <ThemedText type="caption" className="mb-1">
                                     {filtered.length} {filtered.length === 1 ? 'entry' : 'entries'}
                                 </ThemedText>
                             </View>
@@ -285,27 +264,25 @@ export default function HouseholdHistoryScreen() {
                     ) : null
                 }
                 ListEmptyComponent={
-                    <View className="px-5">
-                        {loading ? (
-                            <View className="py-24 items-center">
-                                <ActivityIndicator size="large" color={colors.primary} />
-                            </View>
-                        ) : entries.length === 0 ? (
-                            <EmptyState
-                                icon="time-outline"
-                                title="No History Yet"
-                                subtitle={`Each month is saved here when it ends,\nwith its own income and expenses.`}
-                                iconColor={colors.primary}
-                            />
-                        ) : (
-                            <View className="py-16 items-center">
-                                <Ionicons name="funnel-outline" size={28} color={colors.textMuted} />
-                                <ThemedText className="text-sm font-medium mt-3 text-textMuted dark:text-dark-textMuted">
-                                    No {PERIOD_LABELS[filter]?.toLowerCase() ?? ''} periods yet
-                                </ThemedText>
-                            </View>
-                        )}
-                    </View>
+                    loading ? (
+                        <HouseholdHistorySkeleton />
+                    ) : (
+                        <View className="px-5">
+                            {entries.length === 0 ? (
+                                <EmptyState
+                                    icon="time-outline"
+                                    title="No history yet"
+                                    subtitle={`Each month is saved here when it ends,\nwith its own income and expenses.`}
+                                />
+                            ) : (
+                                <EmptyState
+                                    icon="funnel-outline"
+                                    title={`No ${PERIOD_LABELS[filter]?.toLowerCase() ?? ''} periods yet`}
+                                    compact
+                                />
+                            )}
+                        </View>
+                    )
                 }
             />
 

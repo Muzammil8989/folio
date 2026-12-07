@@ -23,7 +23,7 @@ export function DeleteConfirmSheet({ visible, loanPersonName, onConfirm, onClose
 
   return (
     <AppModal visible animationType="fade" transparent onRequestClose={onClose}>
-      <View className="flex-1 justify-end bg-black/50">
+      <View className="flex-1 justify-end" style={{ backgroundColor: colors.overlay }}>
         <Animated.View
           entering={FadeInUp.duration(300).easing(Easing.out(Easing.cubic))}
           style={{
@@ -41,24 +41,24 @@ export function DeleteConfirmSheet({ visible, loanPersonName, onConfirm, onClose
             borderColor: colors.divider,
           }}
         >
-          <View className="w-9 h-1 rounded-full mx-auto mb-5" style={{ backgroundColor: colors.borderStrong }} />
+          <View className="w-9 h-1 rounded-full mx-auto mb-5 bg-borderStrong dark:bg-dark-borderStrong" />
 
-          <View
-            className="w-16 h-16 rounded-full items-center justify-center mx-auto mb-5 border border-divider dark:border-dark-divider"
-          >
+          <View className="w-16 h-16 rounded-full items-center justify-center mx-auto mb-5 border border-divider dark:border-dark-divider">
             <Ionicons name="trash-outline" size={28} color={colors.expense} />
           </View>
 
           <ThemedText type="headline" className="text-center mb-2" accessibilityRole="header">
-            Delete Loan?
+            Delete loan?
           </ThemedText>
-          <ThemedText className="text-sm text-center mb-8 text-textMuted dark:text-dark-textMuted">
-            {'Loan record for "'}{loanPersonName}{'" will be removed. Related transactions stay in your history.'}
+          <ThemedText className="text-[15px] leading-6 text-center mb-7 px-2 text-textSecondary dark:text-dark-textSecondary">
+            {'The loan record for '}
+            <ThemedText type="defaultSemiBold" className="text-[15px] leading-6">{loanPersonName}</ThemedText>
+            {' will be removed. Related transactions stay in your history.'}
           </ThemedText>
 
-          <View className="gap-3">
-            <AppButton label="Delete" onPress={onConfirm} variant="destructive" loading={loading} disabled={loading} />
-            <AppButton label="Cancel" onPress={onClose} variant="secondary" disabled={loading} />
+          <View className="flex-row gap-3">
+            <AppButton label="Cancel" onPress={onClose} variant="secondary" disabled={loading} flex />
+            <AppButton label="Delete" onPress={onConfirm} variant="destructive" loading={loading} disabled={loading} flex />
           </View>
         </Animated.View>
       </View>

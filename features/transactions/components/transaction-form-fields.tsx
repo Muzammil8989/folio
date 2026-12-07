@@ -1,12 +1,10 @@
-import { AmountInput, SegmentedControl, ThemedText, type SegmentOption } from '@/components/common';
+import { AmountInput, FieldButton, FieldError, SegmentedControl, type SegmentOption, TextField, ThemedText } from '@/components/common';
 import type { Account } from '@/lib/db/schema';
 import { useThemeColors } from '@/hooks/use-theme-colors';
-import { fonts } from '@/theme/typography';
 import { IoniconsName } from '@/types';
 import { Ionicons } from '@expo/vector-icons';
 import React, { forwardRef } from 'react';
 import { Switch, TextInput, View } from 'react-native';
-import { Pressable } from '@/components/common/pressable';
 import { CategoryChips } from './category-chips';
 
 export type TxType = 'expense' | 'income' | 'transfer';
@@ -24,6 +22,14 @@ const FREQ_SEGMENTS: readonly SegmentOption<Frequency>[] = (['daily', 'weekly', 
     .map(f => ({ key: f, label: f.charAt(0).toUpperCase() + f.slice(1) }));
 
 interface Category { id: number; name: string; type: string; icon?: string | null; color?: string | null }
+
+/** Inline, field-level validation messages. A missing key means the field is fine. */
+export interface TransactionFormErrors {
+    amount?: string;
+    category?: string;
+    account?: string;
+    toAccount?: string;
+}
 
 interface TransactionFormFieldsProps {
     transactionType: TxType;
@@ -53,6 +59,8 @@ interface TransactionFormFieldsProps {
     /** Transfer mode: the account the money goes to. */
     toAccount?: Pick<Account, 'name' | 'icon' | 'color'>;
     onToAccountPress?: () => void;
+    /** Shown under the field each one concerns. */
+    errors?: TransactionFormErrors;
 }
 
 /**
@@ -62,6 +70,7 @@ interface TransactionFormFieldsProps {
 export const TransactionFormFields = forwardRef<TextInput, TransactionFormFieldsProps>(function TransactionFormFields(p, amountRef) {
     const colors = useThemeColors();
     const isTransfer = p.transactionType === 'transfer';
+    const errors = p.errors ?? {};
 
     return (
         <View>
@@ -79,6 +88,7 @@ export const TransactionFormFields = forwardRef<TextInput, TransactionFormFields
                 currencySymbol={p.currencySymbol}
                 color={p.transactionType === 'income' ? colors.income : colors.textPrimary}
             />
+            <FieldError message={errors.amount} className="text-center -mt-3 mb-5" />
 
             {isTransfer ? (
                 <View className="mb-5">
@@ -90,7 +100,9 @@ export const TransactionFormFields = forwardRef<TextInput, TransactionFormFields
                         iconColor={p.toAccount?.color || colors.textSecondary}
                         label={p.toAccount?.name || 'Choose'}
                         trailing="chevron-down"
+                        error={errors.toAccount}
                     />
+                    <FieldError message={errors.toAccount} className="mt-1.5" />
                     <ThemedText type="caption" className="mt-2">
                         Moves money between your own accounts. It is not counted as income or spending.
                     </ThemedText>
@@ -100,6 +112,7 @@ export const TransactionFormFields = forwardRef<TextInput, TransactionFormFields
                     <ThemedText type="kicker" className="mb-3">Category</ThemedText>
                     <View className="mb-7">
                         <CategoryChips categories={p.categories} selectedCategoryId={p.selectedCategoryId} onSelect={p.onCategorySelect} />
+                        <FieldError message={errors.category} className="mt-2" />
                     </View>
                 </>
             )}
@@ -114,7 +127,9 @@ export const TransactionFormFields = forwardRef<TextInput, TransactionFormFields
                         iconColor={p.selectedAccount?.color || colors.textSecondary}
                         label={p.selectedAccount?.name || 'Choose'}
                         trailing="chevron-down"
+                        error={errors.account}
                     />
+                    <FieldError message={errors.account} className="mt-1.5" />
                 </View>
                 <View className="flex-1">
                     <ThemedText type="kicker" className="mb-2">Date</ThemedText>
@@ -128,24 +143,14 @@ export const TransactionFormFields = forwardRef<TextInput, TransactionFormFields
                 </View>
             </View>
 
-            <ThemedText type="kicker" className="mb-2">Note</ThemedText>
-            <TextInput
+            <TextField
+                label="Note"
                 value={p.notes}
-                onChangeText={p.onNotesChange}
+                onChange={p.onNotesChange}
                 placeholder={p.transactionType === 'income' ? 'e.g. November salary' : 'e.g. Weekly groceries'}
-                placeholderTextColor={colors.inputPlaceholder}
-                accessibilityLabel="Note"
                 multiline
                 numberOfLines={2}
-                underlineColorAndroid="transparent"
-                className="w-full rounded-xl py-3 px-4 text-[15px] mb-7 border"
-                style={{
-                    color: colors.textPrimary,
-                    backgroundColor: colors.surface,
-                    borderColor: colors.borderStrong,
-                    fontFamily: fonts.sans,
-                    minHeight: 48,
-                }}
+                containerClassName="mb-7"
             />
 
             {/* Repeat — optional, so it comes last */}
@@ -188,32 +193,3 @@ export const TransactionFormFields = forwardRef<TextInput, TransactionFormFields
         </View>
     );
 });
-
-function FieldButton({
-    onPress, accessibilityLabel, icon, iconColor, label, trailing,
-}: {
-    onPress: () => void;
-    accessibilityLabel: string;
-    icon: IoniconsName;
-    iconColor: string;
-    label: string;
-    trailing?: IoniconsName;
-}) {
-    const colors = useThemeColors();
-    return (
-        <Pressable
-            onPress={onPress}
-            accessibilityRole="button"
-            accessibilityLabel={accessibilityLabel}
-            className="h-12 rounded-xl px-3.5 flex-row items-center border"
-            style={({ pressed }) => ({
-                backgroundColor: pressed ? colors.backgroundAlt : colors.surface,
-                borderColor: colors.borderStrong,
-            })}
-        >
-            <Ionicons name={icon} size={16} color={iconColor} style={{ marginRight: 8 }} />
-            <ThemedText type="label" className="flex-1 text-[14px]" numberOfLines={1}>{label}</ThemedText>
-            {trailing && <Ionicons name={trailing} size={16} color={colors.textMuted} />}
-        </Pressable>
-    );
-}

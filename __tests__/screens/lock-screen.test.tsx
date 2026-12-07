@@ -130,6 +130,32 @@ describe('Lock screen', () => {
   });
 });
 
+/** Like _layout.tsx: the lock screen remounts when the security check recovers. */
+function KeyedGate() {
+  const { isLocked, isSecurityEnabled, securityCheckFailed, isLoading } = useAuth();
+  if (isLoading) return null;
+  return isSecurityEnabled && isLocked
+    ? <LockScreen key={securityCheckFailed ? 'check-failed' : 'ready'} />
+    : <Text>App content</Text>;
+}
+
+describe('security settings unreadable', () => {
+  it('keeps the app locked instead of opening it, and recovers on retry', async () => {
+    // First read fails (e.g. a keystore error); later reads work again.
+    jest.spyOn(SecurityService, 'getSecurityState').mockResolvedValueOnce('unknown');
+    await renderWithProviders(<KeyedGate />, { secureStore: pinStore });
+
+    expect(await screen.findByText(/couldn't read its security settings/)).toBeTruthy();
+    expect(screen.queryByText('App content')).toBeNull();
+    // No keypad while the PIN can't be checked.
+    expect(screen.queryByLabelText('1')).toBeNull();
+
+    fireEvent.press(screen.getByLabelText('Try again'));
+    expect(await screen.findByText('Enter your PIN to continue')).toBeTruthy();
+    expect(screen.queryByText('App content')).toBeNull();
+  });
+});
+
 describe('re-lock on background', () => {
   it('locks again after the app was in the background past the grace period', async () => {
     const setState = appStateListeners();

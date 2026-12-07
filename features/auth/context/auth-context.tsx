@@ -2,11 +2,14 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { AppState } from 'react-native';
 import * as ScreenCapture from 'expo-screen-capture';
 import { logger } from '@/lib/logger';
+import { NotificationService } from '@/features/notifications/services/notification-service';
 import { SecurityService } from '../services/security-service';
 
 interface AuthContextType {
     isLocked: boolean;
     isSecurityEnabled: boolean;
+    /** Security settings couldn't be read; the app stays locked until they can. */
+    securityCheckFailed: boolean;
     unlock: (pin?: string) => Promise<boolean>;
     lock: () => void;
     recheckSecurity: () => Promise<void>;
@@ -26,14 +29,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [isLocked, setIsLocked] = useState(true);
     const [isSecurityEnabled, setIsSecurityEnabled] = useState(false);
     const [isLoading, setIsLoading] = useState(true);
+    const [securityCheckFailed, setSecurityCheckFailed] = useState(false);
     const securityEnabledRef = useRef(false);
     const backgroundedAtRef = useRef<number | null>(null);
 
-    const applySecurityEnabled = (enabled: boolean) => {
+    // Fail closed: an unreadable state keeps the lock on. Stable (setters and a ref only).
+    const applySecurityState = useCallback((state: 'on' | 'off' | 'unknown') => {
+        const enabled = state !== 'off';
         securityEnabledRef.current = enabled;
         setIsSecurityEnabled(enabled);
+        setSecurityCheckFailed(state === 'unknown');
         if (!enabled) setIsLocked(false);
-    };
+    }, []);
 
     // With a PIN / biometrics on, keep balances out of the app-switcher
     // thumbnail and screenshots. On Android the JS privacy cover can render too
@@ -57,11 +64,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         const checkSecurity = async () => {
             try {
-                const isConfigured = await SecurityService.isSecurityConfigured();
-                if (mounted) applySecurityEnabled(isConfigured);
+                const state = await SecurityService.getSecurityState();
+                if (mounted) applySecurityState(state);
             } catch (error) {
                 logger.error('Failed to check security configuration', error);
-                if (mounted) applySecurityEnabled(false);
+                if (mounted) applySecurityState('unknown');
             } finally {
                 if (mounted) setIsLoading(false);
             }
@@ -69,7 +76,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         checkSecurity();
         return () => { mounted = false; };
-    }, []);
+    }, [applySecurityState]);
 
     useEffect(() => {
         const sub = AppState.addEventListener('change', (state) => {
@@ -88,11 +95,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const recheckSecurity = useCallback(async () => {
         try {
-            applySecurityEnabled(await SecurityService.isSecurityConfigured());
+            applySecurityState(await SecurityService.getSecurityState());
         } catch (error) {
             logger.error('Failed to recheck security', error);
+            applySecurityState('unknown');
         }
-    }, []);
+        // Reminders queued earlier carry names and amounts only when no lock is
+        // set; re-plan them now so turning a lock on hides those details at once.
+        NotificationService.syncLoanReminders().catch(() => {});
+    }, [applySecurityState]);
 
     const unlock = useCallback(async (pin?: string): Promise<boolean> => {
         try {
@@ -110,8 +121,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const lock = useCallback(() => setIsLocked(true), []);
 
     const value = useMemo(
-        () => ({ isLocked, isSecurityEnabled, unlock, lock, recheckSecurity, isLoading }),
-        [isLocked, isSecurityEnabled, unlock, lock, recheckSecurity, isLoading],
+        () => ({ isLocked, isSecurityEnabled, securityCheckFailed, unlock, lock, recheckSecurity, isLoading }),
+        [isLocked, isSecurityEnabled, securityCheckFailed, unlock, lock, recheckSecurity, isLoading],
     );
 
     return (

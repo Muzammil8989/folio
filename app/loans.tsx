@@ -1,31 +1,70 @@
-import { EmptyState, Fab, ScreenHeader, ThemedText } from '@/components/common';
+import {
+  EmptyState,
+  Fab,
+  ScreenHeader,
+  SegmentedControl,
+  Skeleton,
+  ThemedText,
+  type SegmentOption,
+} from '@/components/common';
 import { AddLoanModal } from '@/features/loans/components/add-loan-modal';
 import { RecordPaymentModal } from '@/features/loans/components/record-payment-modal';
 import { LoanItem } from '@/features/loans/components/loan-item';
-import { LoanSummaryCard } from '@/features/loans/components/loan-summary-card';
+import { LoanSummaryCard, LoanSummarySkeleton } from '@/features/loans/components/loan-summary-card';
 import { DeleteConfirmSheet } from '@/features/loans/components/delete-confirm-sheet';
 import { useLoans } from '@/features/loans/hooks/use-loans';
-import { useThemeColors } from '@/hooks/use-theme-colors';
 import { useUser } from '@/features/user/context/user-context';
 import { useModalActions } from '@/providers/modal-context';
 import { deleteLoan, transferLoanToAccount, LoanWithDetails } from '@/lib/db/queries';
 import { logger } from '@/lib/logger';
 import { toast } from '@/lib/toast';
 import { NotificationService } from '@/features/notifications/services/notification-service';
-import React, { useCallback, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  View,
-} from 'react-native';
+import React, { useCallback, useMemo, useState } from 'react';
+import { ScrollView, View } from 'react-native';
 import Animated, { Easing, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type FilterTab = 'all' | 'given' | 'taken';
 
+const FILTER_OPTIONS: readonly SegmentOption<FilterTab>[] = [
+  { key: 'all', label: 'All', accessibilityLabel: 'All loans' },
+  { key: 'given', label: 'Given', accessibilityLabel: 'Loans you gave' },
+  { key: 'taken', label: 'Taken', accessibilityLabel: 'Loans you took' },
+];
+
+const LIST_HEADINGS: Record<FilterTab, string> = { all: 'All loans', given: 'Given out', taken: 'Taken' };
+
+/** Mirrors LoanItem's ruled-row layout. */
+function LoanRowSkeleton() {
+  return (
+    <View style={{ paddingVertical: 16 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <Skeleton width={36} height={36} borderRadius={18} />
+        <View style={{ flex: 1, marginHorizontal: 12 }}>
+          <Skeleton width="50%" height={14} borderRadius={4} style={{ marginBottom: 6 }} />
+          <Skeleton width="65%" height={10} borderRadius={4} />
+        </View>
+        <View style={{ alignItems: 'flex-end' }}>
+          <Skeleton width={72} height={14} borderRadius={4} style={{ marginBottom: 6 }} />
+          <Skeleton width={56} height={10} borderRadius={4} />
+        </View>
+      </View>
+      <View style={{ marginTop: 12, marginLeft: 48 }}>
+        <Skeleton height={6} borderRadius={3} />
+      </View>
+    </View>
+  );
+}
+
+function LoanListSkeleton() {
+  return (
+    <View className="px-5 mt-4">
+      {[0, 1, 2].map(i => <LoanRowSkeleton key={i} />)}
+    </View>
+  );
+}
+
 export default function LoansScreen() {
-  const colors = useThemeColors();
   const insets = useSafeAreaInsets();
   const { profile } = useUser();
   const { triggerRefresh } = useModalActions();
@@ -33,6 +72,18 @@ export default function LoansScreen() {
 
   const [filter, setFilter] = useState<FilterTab>('all');
   const { loans, summary, categoryIds, loading } = useLoans(filter);
+
+  // The hook refetches after a filter change; filter here too so the rows
+  // never disagree with the selected segment in between.
+  const visibleLoans = useMemo(
+    () => (filter === 'all' ? loans : loans.filter(l => l.type === filter)),
+    [loans, filter],
+  );
+
+  // Skeletons only until the first load lands; later refreshes keep the list.
+  const [hasLoaded, setHasLoaded] = useState(false);
+  if (!loading && !hasLoaded) setHasLoaded(true);
+  const showListSkeleton = !hasLoaded || (loading && visibleLoans.length === 0);
 
   const [addVisible, setAddVisible] = useState(false);
   const [editingLoan, setEditingLoan] = useState<LoanWithDetails | null>(null);
@@ -85,19 +136,13 @@ export default function LoansScreen() {
     }
   };
 
-  const filterTabs: { key: FilterTab; label: string; color: string }[] = [
-    { key: 'all', label: 'All', color: colors.primary },
-    { key: 'given', label: 'Given', color: colors.warning },
-    { key: 'taken', label: 'Taken', color: colors.info },
-  ];
-
   return (
     <View className="flex-1 bg-background dark:bg-dark-background">
 
       {/* Header stays put; only the content below it scrolls */}
       <View style={{ paddingTop: insets.top }}>
         <ScreenHeader
-          title="Loans & Borrowings"
+          title="Loans & borrowings"
           subtitle="Track money given and taken"
         />
       </View>
@@ -106,40 +151,25 @@ export default function LoansScreen() {
         contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}
         showsVerticalScrollIndicator={false}
       >
-        {/* Summary Card */}
-        <LoanSummaryCard summary={summary} currencyCode={currencyCode} />
+        {hasLoaded ? (
+          <LoanSummaryCard summary={summary} currencyCode={currencyCode} />
+        ) : (
+          <LoanSummarySkeleton />
+        )}
 
-        {/* Filter Tabs */}
-        <View className="flex-row mx-6 mb-4 rounded-xl overflow-hidden" style={{ backgroundColor: colors.tagDefaultBg }}>
-          {filterTabs.map((tab) => {
-            const isActive = filter === tab.key;
-            return (
-              <Pressable
-                key={tab.key}
-                onPress={() => setFilter(tab.key)}
-                className="flex-1 py-2.5 items-center rounded-xl"
-                style={isActive ? { backgroundColor: tab.color } : undefined}
-              >
-                <ThemedText
-                  className="text-sm font-bold"
-                  style={{ color: isActive ? colors.textOnPrimary : colors.textMuted }}
-                >
-                  {tab.label}
-                </ThemedText>
-              </Pressable>
-            );
-          })}
-        </View>
+        <SegmentedControl
+          options={FILTER_OPTIONS}
+          value={filter}
+          onChange={setFilter}
+          className="mx-5 mt-5"
+        />
 
-        {/* Content */}
-        {loading ? (
-          <View className="py-24 items-center">
-            <ActivityIndicator size="large" color={colors.primary} />
-          </View>
-        ) : loans.length === 0 ? (
+        {showListSkeleton ? (
+          <LoanListSkeleton />
+        ) : visibleLoans.length === 0 ? (
           <EmptyState
             icon="cash-outline"
-            title={filter === 'all' ? 'No Loans Yet' : filter === 'given' ? 'No Loans Given' : 'No Loans Taken'}
+            title={filter === 'all' ? 'No loans yet' : filter === 'given' ? 'No loans given' : 'No loans taken'}
             subtitle={
               filter === 'all'
                 ? 'Tap + to record money you gave or took as a loan.'
@@ -147,23 +177,22 @@ export default function LoansScreen() {
                 ? 'No money you lent out. Tap + to add one.'
                 : 'No money you borrowed. Tap + to add one.'
             }
-            actionLabel="Add Loan"
+            actionLabel="Add loan"
             onAction={handleOpenAdd}
-            iconColor={colors.warning}
           />
         ) : (
-          <Animated.View entering={FadeInDown.duration(350).easing(Easing.out(Easing.cubic))}>
-            {/* Section label */}
-            <View className="flex-row items-center justify-between mx-6 mb-3">
-              <ThemedText type="kicker">
-                {filter === 'all' ? 'All Loans' : filter === 'given' ? 'Given Out' : 'Taken'}
-              </ThemedText>
-              <ThemedText className="text-xs font-medium text-textMuted dark:text-dark-textMuted">
-                {loans.length} {loans.length === 1 ? 'loan' : 'loans'}
+          <Animated.View
+            entering={FadeInDown.duration(350).easing(Easing.out(Easing.cubic))}
+            style={{ paddingHorizontal: 20, marginTop: 20 }}
+          >
+            <View className="flex-row items-center justify-between">
+              <ThemedText type="kicker">{LIST_HEADINGS[filter]}</ThemedText>
+              <ThemedText type="caption">
+                {visibleLoans.length} {visibleLoans.length === 1 ? 'loan' : 'loans'}
               </ThemedText>
             </View>
 
-            {loans.map((loan) => (
+            {visibleLoans.map((loan) => (
               <LoanItem
                 key={loan.id}
                 loan={loan}

@@ -51,7 +51,7 @@ function HistoryRow({
                 accessibilityLabel={`${expression} equals ${result}`}
                 accessibilityHint="Tap to use this result. Long press to copy it."
                 className="flex-1 py-3 pr-2"
-                style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+                style={({ pressed }) => (pressed ? { backgroundColor: colors.backgroundAlt } : undefined)}
             >
                 <ThemedText type="caption" numberOfLines={2} style={{ color: colors.textMuted }}>
                     {expression}

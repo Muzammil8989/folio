@@ -135,7 +135,8 @@ export default function OnboardingScreen() {
                     className="flex-1"
                     showsVerticalScrollIndicator={false}
                     keyboardShouldPersistTaps="handled"
-                    contentContainerStyle={{ flexGrow: 1 }}
+                    // minHeight too: on web flexGrow alone leaves the card short of the bottom edge.
+                    contentContainerStyle={{ flexGrow: 1, minHeight: '100%' }}
                 >
                     <OnboardingHeader safeAreaTop={insets.top} />
 

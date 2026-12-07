@@ -1,11 +1,12 @@
 import { ThemedText } from '@/components/common';
+import { Pressable } from '@/components/common/pressable';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { HouseholdExpenseWithCategory } from '@/lib/db/queries';
 import { UserService } from '@/features/user/services/user-service';
 import { IoniconsName } from '@/types';
 import { Ionicons } from '@expo/vector-icons';
 import React, { memo } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -17,84 +18,79 @@ function formatDate(isoDate: string): string {
 interface ExpenseItemProps {
     item: HouseholdExpenseWithCategory;
     currencyCode: string;
-    /** Omit both to show the entry read-only (e.g. a past month in History). */
+    /** Omit both to show the entry read-only (e.g. a past month in history). */
     onEdit?: (item: HouseholdExpenseWithCategory) => void;
     onDelete?: (item: HouseholdExpenseWithCategory) => void;
 }
 
+/**
+ * One household expense as a ruled row:
+ *
+ *   (icon)  Groceries                 -$84.10
+ *           Weekly shop               Jun 5, 2026
+ *
+ * Tap edits, long-press deletes; screen readers get both as actions.
+ * Transfers out can only be deleted (editing one would desync the account).
+ */
 export const ExpenseItem = memo(function ExpenseItem({ item, currencyCode, onEdit, onDelete }: ExpenseItemProps) {
     const colors = useThemeColors();
-    const isDark = colors.scheme === 'dark';
 
     const isTransfer = !!item.notes?.startsWith('transfer-out:');
     const transferAccountName = isTransfer ? item.notes!.replace('transfer-out:', '') : null;
 
-    const categoryColor = isTransfer ? colors.success : (item.categoryColor || colors.primary);
+    const iconColor = isTransfer ? colors.textSecondary : (item.categoryColor || colors.textSecondary);
     const categoryIcon = (isTransfer ? 'swap-horizontal-outline' : (item.categoryIcon || 'fast-food')) as IoniconsName;
-    const displayName = isTransfer ? 'Transfer Out' : (item.categoryName ?? 'Uncategorised');
-    const amountColor = isTransfer ? colors.success : colors.error;
+    const displayName = isTransfer ? 'Transfer out' : (item.categoryName ?? 'Uncategorised');
+    const detail = isTransfer ? `To: ${transferAccountName}` : (item.notes || formatDate(item.date));
+    const amount = UserService.formatCurrency(item.amount, currencyCode);
+    const date = formatDate(item.date);
+
+    const canEdit = !!onEdit && !isTransfer;
+    const interactive = canEdit || !!onDelete;
+    const actions = [
+        ...(canEdit ? [{ name: 'activate', label: 'Edit' }] : []),
+        ...(onDelete ? [{ name: 'delete', label: 'Delete' }] : []),
+    ];
 
     return (
         <Pressable
-            onPress={onEdit && !isTransfer ? () => onEdit(item) : undefined}
+            onPress={canEdit ? () => onEdit!(item) : undefined}
             onLongPress={onDelete ? () => onDelete(item) : undefined}
-            disabled={!onEdit && !onDelete}
-            className="flex-row items-center bg-surface dark:bg-dark-surface border border-divider dark:border-dark-divider rounded-xl p-4 mb-3 overflow-hidden"
+            disabled={!interactive}
+            accessibilityRole={interactive ? 'button' : undefined}
+            accessibilityLabel={`${displayName}, minus ${amount}, ${detail === date ? date : `${detail}, ${date}`}`}
+            accessibilityHint={canEdit ? 'Opens the expense to edit' : undefined}
+            accessibilityActions={actions.length ? actions : undefined}
+            onAccessibilityAction={e => {
+                if (e.nativeEvent.actionName === 'delete') onDelete?.(item);
+                else if (canEdit) onEdit!(item);
+            }}
+            className="flex-row items-center py-4 border-b border-divider dark:border-dark-divider"
+            style={({ pressed }) => pressed && { backgroundColor: colors.backgroundAlt }}
         >
-            {/* Subtle card gradient */}
-            {/* Decorative circle */}
             <View
-                style={{
-                    position: 'absolute',
-                    bottom: -20,
-                    right: -20,
-                    width: 64,
-                    height: 64,
-                    borderRadius: 32,
-                    backgroundColor: isDark ? `${categoryColor}18` : `${categoryColor}0C`,
-                }}
-                pointerEvents="none"
-            />
-
-            {/* Icon */}
-            <View
-                className="items-center justify-center mr-3 shrink-0"
-                style={{ width: 36, height: 36 }}
+                className="w-9 h-9 rounded-full items-center justify-center mr-3 border border-divider dark:border-dark-divider"
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
             >
-                <Ionicons name={categoryIcon} size={24} color={categoryColor} />
+                <Ionicons name={categoryIcon} size={17} color={iconColor} />
             </View>
 
-            {/* Content */}
-            <View className="flex-1">
-                <ThemedText
-                    className="text-base font-medium text-textPrimary dark:text-dark-textPrimary"
-                    numberOfLines={1}
-                >
+            <View className="flex-1 min-w-0 mr-3">
+                <ThemedText type="defaultSemiBold" className="text-[15px] leading-5" numberOfLines={1}>
                     {displayName}
                 </ThemedText>
-                <ThemedText
-                    className="text-sm text-textMuted dark:text-dark-textMuted mt-0.5"
-                    numberOfLines={1}
-                >
-                    {isTransfer ? `To: ${transferAccountName}` : (item.notes || formatDate(item.date))}
+                <ThemedText type="caption" className="mt-0.5" numberOfLines={1}>
+                    {detail}
                 </ThemedText>
             </View>
 
-            {/* Amount + date */}
-            <View className="items-end ml-4">
-                <ThemedText
-                    className="text-base font-bold"
-                    style={{ color: amountColor, fontFamily: 'SpaceGrotesk_700Bold' }}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                >
-                    -{UserService.formatCurrency(item.amount, currencyCode)}
+            <View className="items-end">
+                <ThemedText type="figure" className="text-[15px]" numberOfLines={1}>
+                    -{amount}
                 </ThemedText>
-                <ThemedText
-                    className="text-xs font-medium text-textMuted dark:text-dark-textMuted mt-0.5"
-                    numberOfLines={1}
-                >
-                    {formatDate(item.date)}
+                <ThemedText type="caption" className="mt-0.5" numberOfLines={1}>
+                    {date}
                 </ThemedText>
             </View>
         </Pressable>

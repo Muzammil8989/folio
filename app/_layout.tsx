@@ -30,6 +30,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import '../global.css';
+import '@/lib/nativewind-interop';
 
 import {
   DatabaseGate,
@@ -137,7 +138,7 @@ const AppDarkTheme = {
 
 function RootLayoutContent() {
   const colorScheme = useColorScheme();
-  const { isLocked, isSecurityEnabled, isLoading: isAuthLoading } = useAuth();
+  const { isLocked, isSecurityEnabled, securityCheckFailed, isLoading: isAuthLoading } = useAuth();
   const { profile, isLoading: isUserLoading } = useUser();
   const isLoading = isAuthLoading || isUserLoading;
 
@@ -416,7 +417,8 @@ function RootLayoutContent() {
 
       {showLock && (
         <View style={StyleSheet.absoluteFillObject} accessibilityViewIsModal>
-          <LockScreen />
+          {/* Remount when the security check recovers so it re-reads the unlock methods. */}
+          <LockScreen key={securityCheckFailed ? 'check-failed' : 'ready'} />
         </View>
       )}
 

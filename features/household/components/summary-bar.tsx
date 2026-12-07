@@ -1,39 +1,44 @@
-import { ThemedText } from '@/components/common';
+import { ProgressBar, ThemedText } from '@/components/common';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { HouseholdSummary } from '@/features/household/hooks/use-household';
 import { UserService } from '@/features/user/services/user-service';
 import React from 'react';
 import { View } from 'react-native';
 
+/** Matches the household budget alert levels (80% / 100% of income). */
+const NEAR_LIMIT_PERCENT = 80;
+
 interface SummaryBarProps {
     summary: HouseholdSummary;
     currencyCode: string;
 }
 
+/**
+ * Income / spent / left for one household period, then a thin bar of how much
+ * of the income is used. Figures are ink; only an over-budget period is drawn
+ * in the expense colour.
+ */
 export function SummaryBar({ summary, currencyCode }: SummaryBarProps) {
     const colors = useThemeColors();
-    const remainingColor = summary.remaining >= 0 ? colors.success : colors.error;
     const isOver = summary.remaining < 0;
+    const pctUsed = summary.income > 0 ? Math.min((summary.spent / summary.income) * 100, 100) : 0;
+    const barColor = isOver ? colors.expense : pctUsed >= NEAR_LIMIT_PERCENT ? colors.warning : colors.primary;
+    const overColor = isOver ? { color: colors.expense } : undefined;
 
     return (
-        <View className="bg-surface dark:bg-dark-surface border border-divider dark:border-dark-divider rounded-xl p-4 mb-4 overflow-hidden">
-            <View className="flex-row items-center justify-between">
+        <View className="mb-5">
+            <View className="flex-row">
                 {/* Income */}
                 <View className="flex-1">
                     <ThemedText type="kicker" className="mb-1" numberOfLines={1}>
                         Income
                     </ThemedText>
-                    <ThemedText
-                        className="text-2xl font-semibold text-textPrimary dark:text-dark-textPrimary"
-                        style={{ fontFamily: 'SpaceGrotesk_700Bold' }}
-                        numberOfLines={1}
-                        adjustsFontSizeToFit
-                    >
+                    <ThemedText type="figure" className="text-[22px] leading-7" numberOfLines={1} adjustsFontSizeToFit>
                         {UserService.formatCurrency(summary.income, currencyCode)}
                     </ThemedText>
                 </View>
 
-                <View className="w-px h-10 bg-divider dark:bg-dark-divider mx-4" />
+                <View className="w-px bg-divider dark:bg-dark-divider mx-3" />
 
                 {/* Spent */}
                 <View className="flex-1 items-center">
@@ -41,8 +46,9 @@ export function SummaryBar({ summary, currencyCode }: SummaryBarProps) {
                         Spent
                     </ThemedText>
                     <ThemedText
-                        className="text-2xl font-semibold"
-                        style={{ color: summary.spent > 0 ? colors.error : colors.textPrimary, fontFamily: 'SpaceGrotesk_700Bold' }}
+                        type="figure"
+                        className="text-[22px] leading-7"
+                        style={overColor}
                         numberOfLines={1}
                         adjustsFontSizeToFit
                     >
@@ -50,7 +56,7 @@ export function SummaryBar({ summary, currencyCode }: SummaryBarProps) {
                     </ThemedText>
                 </View>
 
-                <View className="w-px h-10 bg-divider dark:bg-dark-divider mx-4" />
+                <View className="w-px bg-divider dark:bg-dark-divider mx-3" />
 
                 {/* Remaining */}
                 <View className="flex-1 items-end">
@@ -58,8 +64,9 @@ export function SummaryBar({ summary, currencyCode }: SummaryBarProps) {
                         {isOver ? 'Over' : 'Left'}
                     </ThemedText>
                     <ThemedText
-                        className="text-2xl font-semibold"
-                        style={{ color: remainingColor, fontFamily: 'SpaceGrotesk_700Bold' }}
+                        type="figure"
+                        className="text-[22px] leading-7"
+                        style={overColor}
                         numberOfLines={1}
                         adjustsFontSizeToFit
                     >
@@ -68,20 +75,15 @@ export function SummaryBar({ summary, currencyCode }: SummaryBarProps) {
                 </View>
             </View>
 
-            {/* Progress bar */}
             {summary.income > 0 && (
                 <View className="mt-4">
-                    <View className="h-2 bg-borderStrong dark:bg-dark-borderStrong rounded-full overflow-hidden mb-1">
-                        <View
-                            style={{
-                                width: `${Math.min((summary.spent / summary.income) * 100, 100)}%`,
-                                backgroundColor: remainingColor,
-                            }}
-                            className="h-full rounded-full"
-                        />
-                    </View>
-                    <ThemedText className="text-[11px] font-semibold text-textMuted dark:text-dark-textMuted text-right">
-                        {Math.round(Math.min((summary.spent / summary.income) * 100, 100))}% used
+                    <ProgressBar
+                        percent={pctUsed}
+                        color={barColor}
+                        accessibilityLabel="Household income used"
+                    />
+                    <ThemedText type="caption" className="mt-2 text-right" style={{ fontVariant: ['tabular-nums'] }}>
+                        {Math.round(pctUsed)}% used
                     </ThemedText>
                 </View>
             )}

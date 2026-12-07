@@ -25,7 +25,8 @@ export function AvatarPicker({ avatar, name, onPress }: AvatarPickerProps) {
     return (
         <Animated.View
             entering={FadeInDown.delay(200).duration(600)}
-            className="items-center mb-4"
+            // style, not className: NativeWind doesn't style Reanimated views.
+            style={{ alignItems: 'center', marginBottom: 20 }}
         >
             <Pressable
                 onPress={onPress}
@@ -34,7 +35,8 @@ export function AvatarPicker({ avatar, name, onPress }: AvatarPickerProps) {
                 accessibilityRole="button"
                 accessibilityLabel="Change profile picture"
             >
-                <Animated.View style={[{ alignItems: 'center' }, animatedStyle]}>
+                {/* Sized to the circle so the camera badge sits on its edge. */}
+                <Animated.View style={[{ width: 80, height: 80 }, animatedStyle]}>
                     {/* Avatar circle */}
                     <View style={{
                         width: 80,
