@@ -109,8 +109,6 @@ export function HouseholdExportSheet({ visible, scope, onClose }: HouseholdExpor
             ref={sheetRef}
             visible={visible}
             onClose={onClose}
-            paddingHorizontal={24}
-            paddingTop={16}
             paddingBottom={insets.bottom + 28}
         >
             <SheetHeader kicker="Export household" title={copy.title} onClose={handleClose} />

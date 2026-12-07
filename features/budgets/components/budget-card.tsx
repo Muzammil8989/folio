@@ -1,4 +1,4 @@
-import { ThemedText } from '@/components/common';
+import { ProgressBar, ThemedText } from '@/components/common';
 import { BudgetWithSpend } from '@/features/budgets/hooks/use-budgets';
 import { UserService } from '@/features/user/services/user-service';
 import { useThemeColors } from '@/hooks/use-theme-colors';
@@ -57,7 +57,7 @@ export const BudgetCard = React.memo(function BudgetCard({ budget, currency, onE
             }}
             onLongPress={() => onDelete(budget)}
             className="py-4 border-b border-divider dark:border-dark-divider"
-            style={({ pressed }) => pressed && { opacity: 0.7 }}
+            style={({ pressed }) => pressed && { backgroundColor: colors.backgroundAlt }}
         >
             <View className="flex-row items-center mb-3">
                 <View
@@ -89,20 +89,7 @@ export const BudgetCard = React.memo(function BudgetCard({ budget, currency, onE
             </View>
 
             {/* Thin bar with a tick at the alert threshold */}
-            <View className="h-1.5 rounded-full bg-backgroundAlt dark:bg-dark-surfaceAlt">
-                <View
-                    style={{ width: `${Math.min(budget.percentUsed, 100)}%`, backgroundColor: barColor }}
-                    className="h-full rounded-full"
-                />
-                {threshold > 0 && threshold < 100 && (
-                    <View
-                        style={{
-                            position: 'absolute', left: `${threshold}%`, top: -3, bottom: -3, width: 1.5,
-                            backgroundColor: colors.textMuted,
-                        }}
-                    />
-                )}
-            </View>
+            <ProgressBar percent={budget.percentUsed} color={barColor} marker={threshold} />
 
             <View className="flex-row items-center mt-2">
                 {status.tone !== 'ok' && (

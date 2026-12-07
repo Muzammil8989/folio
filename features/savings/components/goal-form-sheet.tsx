@@ -1,4 +1,4 @@
-import { AppButton, BottomSheet, BottomSheetRef, CalendarPicker, FormScrollView, SheetHeader, ThemedText, toLocalDateStr } from '@/components/common';
+import { AppButton, BottomSheet, BottomSheetRef, CalendarPicker, FieldError, FormScrollView, SheetHeader, TextField, ThemedText, toLocalDateStr } from '@/components/common';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { createSavingsGoal, updateSavingsGoal } from '@/lib/db/queries';
 import type { SavingsGoal } from '@/lib/db/schema';
@@ -7,8 +7,8 @@ import { logger } from '@/lib/logger';
 import { toast } from '@/lib/toast';
 import { IoniconsName } from '@/types';
 import { Ionicons } from '@expo/vector-icons';
-import React, { useEffect, useRef, useState } from 'react';
-import { Keyboard, Pressable, ScrollView, TextInput, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { Keyboard, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GOAL_COLORS, GOAL_ICONS, defaultDeadline, formatDeadlineDisplay } from '../utils';
 
@@ -18,6 +18,15 @@ interface GoalFormSheetProps {
     onSuccess: () => void;
     /** Edit mode only: shows a Delete link that hands off to the caller's confirm sheet. */
     onDelete?: () => void;
+}
+
+type GoalErrors = { name?: string; target?: string; alreadySaved?: string; deadline?: string };
+
+/** "1,500 · one thousand five hundred" under an amount field, so a big number is easy to check. */
+function amountHint(value: string): string | undefined {
+    const n = parseAmount(value);
+    if (!value || isNaN(n) || n <= 0) return undefined;
+    return `${formatWithCommas(value)} · ${numberToWords(n)}`;
 }
 
 export function GoalFormSheet({ goal, onClose, onSuccess, onDelete }: GoalFormSheetProps) {
@@ -33,10 +42,12 @@ export function GoalFormSheet({ goal, onClose, onSuccess, onDelete }: GoalFormSh
     const [deadline, setDeadline] = useState<string>(goal?.deadline ?? defaultDeadline());
     const [showCalendar, setShowCalendar] = useState(false);
     const [saving, setSaving] = useState(false);
+    // The sheet is mounted per open, so errors start empty every time.
+    const [errors, setErrors] = useState<GoalErrors>({});
 
-    useEffect(() => {
-        // Open animation handled by BottomSheet on mount
-    }, []);
+    const clearError = (key: keyof GoalErrors) => {
+        if (errors[key]) setErrors(e => ({ ...e, [key]: undefined }));
+    };
 
     const handleClose = () => {
         Keyboard.dismiss();
@@ -44,18 +55,21 @@ export function GoalFormSheet({ goal, onClose, onSuccess, onDelete }: GoalFormSh
     };
 
     const todayStr = toLocalDateStr(new Date());
-    const wordDisplay = !!target && !isNaN(parseAmount(target)) && parseAmount(target) > 0;
 
     const handleSave = async () => {
-        if (!name.trim()) { toast.error('Enter a goal name'); return; }
+        const next: GoalErrors = {};
+        if (!name.trim()) next.name = 'Enter a goal name';
         const amount = parseAmount(target);
-        if (isNaN(amount) || amount <= 0) { toast.error('Enter a valid target amount'); return; }
+        if (isNaN(amount) || amount <= 0) next.target = 'Enter a valid target amount';
         // An overdue goal can still be edited without moving its deadline.
         const deadlineChanged = !goal || deadline !== goal.deadline;
-        if (deadlineChanged && deadline <= todayStr) { toast.error('Deadline must be in the future'); return; }
+        if (deadlineChanged && deadline <= todayStr) next.deadline = 'Deadline must be in the future';
         const savedSoFar = parseAmount(alreadySaved) || 0;
-        if (savedSoFar < 0) { toast.error('Already saved amount cannot be negative'); return; }
-        if (!goal && savedSoFar > amount) { toast.error('Already saved cannot exceed the target'); return; }
+        if (savedSoFar < 0) next.alreadySaved = 'Already saved amount cannot be negative';
+        else if (!goal && !next.target && savedSoFar > amount) next.alreadySaved = 'Already saved cannot exceed the target';
+        setErrors(next);
+        if (Object.keys(next).length > 0) return;
+
         setSaving(true);
         try {
             const payload = { name: name.trim(), target_amount: amount, color: selectedColor, icon: selectedIcon, deadline };
@@ -90,92 +104,73 @@ export function GoalFormSheet({ goal, onClose, onSuccess, onDelete }: GoalFormSh
                 visible
                 onClose={onClose}
                 maxHeight="95%"
-                paddingHorizontal={24}
-                paddingTop={16}
                 paddingBottom={insets.bottom + 40}
                 keyboardAvoiding
             >
                 <SheetHeader kicker={goal ? 'Savings goal' : 'New goal'} title={goal ? goal.name : 'What are you saving for?'} onClose={handleClose} />
 
-                <FormScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}>
-                    {/* Goal Name */}
-                    <ThemedText type="kicker" className="mb-2">
-                        Goal Name
-                    </ThemedText>
-                    <TextInput
+                <FormScrollView errorCount={Object.values(errors).filter(Boolean).length} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}>
+                    <TextField
+                        label="Goal name"
                         value={name}
-                        onChangeText={setName}
-                        placeholder="e.g. New Car, Vacation..."
-                        placeholderTextColor={colors.textMuted}
-                        className="w-full rounded-xl py-3 px-4 text-sm font-semibold mb-6 border border-borderSoft dark:border-dark-borderSoft"
-                        style={{ color: colors.textPrimary, backgroundColor: colors.backgroundAlt, fontFamily: 'PlusJakartaSans_600SemiBold' }}
+                        onChange={v => { setName(v); clearError('name'); }}
+                        placeholder="e.g. New car, holiday"
+                        error={errors.name}
+                        containerClassName="mb-6"
                     />
 
-                    {/* Target Amount */}
-                    <ThemedText type="kicker" className="mb-2">
-                        Target Amount
-                    </ThemedText>
-                    <TextInput
+                    <TextField
+                        label="Target amount"
                         value={target}
-                        onChangeText={setTarget}
+                        onChange={v => { setTarget(v); clearError('target'); clearError('alreadySaved'); }}
                         placeholder="0"
-                        placeholderTextColor={colors.textMuted}
-                        keyboardType="decimal-pad"
-                        className="w-full rounded-xl px-4 mb-2 border border-borderSoft dark:border-dark-borderSoft"
-                        style={{ color: colors.textPrimary, fontSize: 32, fontFamily: 'SpaceGrotesk_700Bold', paddingVertical: 12, backgroundColor: colors.backgroundAlt }}
+                        numeric
+                        hint={amountHint(target)}
+                        error={errors.target}
+                        containerClassName="mb-6"
                     />
-                    {wordDisplay ? (
-                        <View className="items-center mb-6 gap-0.5">
-                            <ThemedText className="text-sm font-bold" style={{ color: colors.primary }}>{formatWithCommas(target)}</ThemedText>
-                            <ThemedText className="text-[11px]" style={{ color: colors.textMuted }}>{numberToWords(parseAmount(target))}</ThemedText>
-                        </View>
-                    ) : (
-                        <View className="mb-6" />
-                    )}
 
-                    {/* Already Saved — only on create */}
+                    {/* Already saved — only on create */}
                     {!goal && (
-                        <>
-                            <ThemedText type="kicker" className="mb-2">
-                                Already Saved (Optional)
-                            </ThemedText>
-                            <TextInput
-                                value={alreadySaved}
-                                onChangeText={setAlreadySaved}
-                                placeholder="0"
-                                placeholderTextColor={colors.textMuted}
-                                keyboardType="decimal-pad"
-                                className="w-full rounded-xl px-4 mb-2 border border-borderSoft dark:border-dark-borderSoft"
-                                style={{ color: colors.textPrimary, fontSize: 28, fontFamily: 'SpaceGrotesk_700Bold', paddingVertical: 10, backgroundColor: colors.backgroundAlt }}
-                            />
-                            {!!alreadySaved && !isNaN(parseAmount(alreadySaved)) && parseAmount(alreadySaved) > 0 ? (
-                                <View className="items-center mb-6 gap-0.5">
-                                    <ThemedText className="text-sm font-bold" style={{ color: colors.primary }}>{formatWithCommas(alreadySaved)}</ThemedText>
-                                    <ThemedText className="text-[11px]" style={{ color: colors.textMuted }}>{numberToWords(parseAmount(alreadySaved))}</ThemedText>
-                                </View>
-                            ) : (
-                                <View className="mb-6" />
-                            )}
-                        </>
+                        <TextField
+                            label="Already saved (optional)"
+                            value={alreadySaved}
+                            onChange={v => { setAlreadySaved(v); clearError('alreadySaved'); }}
+                            placeholder="0"
+                            numeric
+                            hint={amountHint(alreadySaved)}
+                            error={errors.alreadySaved}
+                            containerClassName="mb-6"
+                        />
                     )}
 
                     {/* Deadline */}
                     <ThemedText type="kicker" className="mb-2">
                         Deadline
                     </ThemedText>
-                    <Pressable
-                        onPress={() => setShowCalendar(v => !v)}
-                        className="h-12 rounded-xl px-4 flex-row items-center justify-between mb-8 border border-borderSoft dark:border-dark-borderSoft"
-                        style={{ backgroundColor: colors.backgroundAlt }}
-                    >
-                        <View className="flex-row items-center gap-2">
-                            <Ionicons name="calendar-outline" size={16} color={colors.primary} />
-                            <ThemedText className="text-sm font-semibold" style={{ color: colors.primary }}>
-                                {formatDeadlineDisplay(deadline)}
-                            </ThemedText>
-                        </View>
-                        <Ionicons name={showCalendar ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textMuted} />
-                    </Pressable>
+                    <View className="mb-8">
+                        <Pressable
+                            onPress={() => setShowCalendar(v => !v)}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Deadline: ${formatDeadlineDisplay(deadline)}`}
+                            accessibilityHint={errors.deadline}
+                            className="h-12 rounded-xl px-4 flex-row items-center justify-between"
+                            style={{
+                                backgroundColor: colors.inputBg,
+                                borderColor: errors.deadline ? colors.expense : colors.inputBorder,
+                                borderWidth: errors.deadline ? 1.5 : 1,
+                            }}
+                        >
+                            <View className="flex-row items-center gap-2">
+                                <Ionicons name="calendar-outline" size={16} color={colors.primary} />
+                                <ThemedText type="label" style={{ color: colors.primary }}>
+                                    {formatDeadlineDisplay(deadline)}
+                                </ThemedText>
+                            </View>
+                            <Ionicons name={showCalendar ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textMuted} />
+                        </Pressable>
+                        <FieldError message={errors.deadline} className="mt-1.5" />
+                    </View>
 
                     {/* Color */}
                     <ThemedText type="kicker" className="mb-3">
@@ -254,7 +249,7 @@ export function GoalFormSheet({ goal, onClose, onSuccess, onDelete }: GoalFormSh
             {showCalendar && (
                 <CalendarPicker
                     selectedDate={deadline}
-                    onSelectDate={d => { setDeadline(d); setShowCalendar(false); }}
+                    onSelectDate={d => { setDeadline(d); clearError('deadline'); setShowCalendar(false); }}
                     onClose={() => setShowCalendar(false)}
                     minimumDate={defaultDeadline()}
                     quickActions={[]}

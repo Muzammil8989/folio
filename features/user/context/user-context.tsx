@@ -2,6 +2,7 @@ import { useColorScheme } from 'nativewind';
 import { isDbReady } from '@/lib/db/db-client';
 import { setAccountsCurrency } from '@/lib/db/queries';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Platform, useColorScheme as useSystemColorScheme } from 'react-native';
 import { logger } from '@/lib/logger';
 import { UserProfile, UserService } from '../services/user-service';
 
@@ -25,6 +26,7 @@ const DEFAULT_PROFILE: UserProfile = {
 
 export function UserProvider({ children }: { children: React.ReactNode }) {
     const { setColorScheme } = useColorScheme();
+    const systemScheme = useSystemColorScheme();
     const [profile, setProfile] = useState<UserProfile>(DEFAULT_PROFILE);
     const [isLoading, setIsLoading] = useState(true);
     // Latest profile, so rapid successive updates (e.g. typing a name) each
@@ -53,9 +55,14 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     useEffect(() => {
         if (profile.theme) {
             const validThemes: ThemeOption[] = ['light', 'dark', 'system'];
-            if (validThemes.includes(profile.theme)) setColorScheme(profile.theme);
+            if (!validThemes.includes(profile.theme)) return;
+            // On web NativeWind uses class-based dark mode and doesn't resolve
+            // "system" itself, so pass the device's actual scheme; native keeps
+            // "system" and follows the OS live.
+            const scheme = Platform.OS === 'web' && profile.theme === 'system' ? (systemScheme ?? 'light') : profile.theme;
+            setColorScheme(scheme);
         }
-    }, [profile.theme, setColorScheme]);
+    }, [profile.theme, systemScheme, setColorScheme]);
 
     const updateProfile = useCallback(async (updates: Partial<UserProfile>) => {
         const previous = profileRef.current;

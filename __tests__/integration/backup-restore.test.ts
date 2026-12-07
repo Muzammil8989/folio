@@ -6,7 +6,9 @@ jest.mock('@/features/notifications/services/notification-service', () => ({
 }));
 
 import * as q from '@/lib/db/queries';
-import { BackupService, sanitizeBackupProfile, validateBackup } from '@/features/backup/services/backup-service';
+import { BackupService, sanitizeBackupProfile, validateBackup, type PickedBackup } from '@/features/backup/services/backup-service';
+import { BackupDecryptError, BackupPasswordRequiredError, createBackupKey, isEncryptedBackup } from '@/features/backup/services/backup-crypto';
+import { installInMemorySecureStore } from '@/tests/helpers/secure-store';
 import { createTestDb, TestDb } from '@/tests/helpers/test-db';
 
 let db: TestDb;
@@ -83,6 +85,26 @@ describe('backup & restore (real SQLite)', () => {
     expect(count('transactions')).toBe(txBefore);
   });
 
+  it('rejects text, oversized or nested values in non-transaction tables before touching data', async () => {
+    await seedEverything();
+    const loansBefore = count('loans');
+    const exported = await BackupService.exportAllData();
+    const withLoan = (loan: object) => ({ ...exported, data: { ...exported.data, loans: [loan] } });
+    const base = { id: 99, type: 'given', person_name: 'X', amount: 50, account_id: 1, date: '2026-01-01' };
+
+    await expect(BackupService.restoreData(withLoan({ ...base, amount: '50' }) as any)).rejects.toThrow(/"loans" record #1 has an invalid "amount"/);
+    await expect(BackupService.restoreData(withLoan({ ...base, due_date: 'tomorrow' }) as any)).rejects.toThrow(/invalid "due_date"/);
+    await expect(BackupService.restoreData(withLoan({ ...base, notes: 'x'.repeat(10_001) }) as any)).rejects.toThrow(/oversized "notes"/);
+    await expect(BackupService.restoreData(withLoan({ ...base, notes: { a: 1 } }) as any)).rejects.toThrow(/nested value/);
+    expect(count('loans')).toBe(loansBefore);
+  });
+
+  it('still restores its own export after the stricter checks', async () => {
+    await seedEverything();
+    const backup = await BackupService.exportAllData();
+    await expect(BackupService.restoreData(backup)).resolves.toBeTruthy();
+  });
+
   it('rolls back completely if an insert fails midway', async () => {
     await seedEverything();
     const txBefore = count('transactions');
@@ -139,5 +161,67 @@ describe('backup & restore (real SQLite)', () => {
     await q.createAccount({ name: 'Euro card', type: 'credit', balance: 0, currency: 'EUR' } as any);
     await q.setAccountsCurrency('PKR');
     expect(new Set((await q.getAccounts()).map(a => a.currency))).toEqual(new Set(['PKR']));
+  });
+});
+
+describe('password-protected backups (real SQLite)', () => {
+  // The work factor is part of each file, so tests can use the lowest allowed one.
+  const FAST = 100_000;
+  const PASSWORD = 'correct horse battery';
+
+  beforeEach(() => { installInMemorySecureStore(); });
+
+  /** A backup file's text, as saveToDevice writes it. */
+  const backupFileText = async () => BackupService.serializeBackup(await BackupService.exportAllData());
+  const pick = (text: string): PickedBackup => {
+    const parsed = JSON.parse(text);
+    return isEncryptedBackup(parsed) ? { kind: 'encrypted', file: parsed } : { kind: 'plain', backup: parsed };
+  };
+
+  it('encrypts every backup once a password is set, and restores on the same phone without asking', async () => {
+    await seedEverything();
+    await BackupService.storeBackupKey(await createBackupKey(PASSWORD, FAST));
+    const text = await backupFileText();
+    expect(text).not.toContain('Sara'); // the loan's person name is not readable
+
+    const opened = await BackupService.openPickedBackup(pick(text));
+    await BackupService.restoreData(opened);
+    expect(count('loans')).toBe(1);
+  });
+
+  it('on another phone, asks for the password, restores, and keeps encrypting future backups', async () => {
+    await seedEverything();
+    await BackupService.storeBackupKey(await createBackupKey(PASSWORD, FAST));
+    const text = await backupFileText();
+
+    await BackupService.clearBackupPassword(); // a phone without the key
+    await expect(BackupService.openPickedBackup(pick(text))).rejects.toBeInstanceOf(BackupPasswordRequiredError);
+    await expect(BackupService.openPickedBackup(pick(text), 'not the password')).rejects.toBeInstanceOf(BackupDecryptError);
+
+    const opened = await BackupService.openPickedBackup(pick(text), PASSWORD);
+    await BackupService.restoreData(opened);
+    expect(count('loans')).toBe(1);
+    expect(await BackupService.isBackupEncrypted()).toBe(true);
+    expect(isEncryptedBackup(JSON.parse(await backupFileText()))).toBe(true);
+  });
+
+  it('still restores old unencrypted backups while a password is set', async () => {
+    await seedEverything();
+    const plain = await backupFileText();
+    await BackupService.storeBackupKey(await createBackupKey(PASSWORD, FAST));
+    const opened = await BackupService.openPickedBackup(pick(plain));
+    await expect(BackupService.restoreData(opened)).resolves.toBeTruthy();
+  });
+
+  it('turning the password off makes later backups plain again', async () => {
+    await BackupService.storeBackupKey(await createBackupKey(PASSWORD, FAST));
+    await BackupService.clearBackupPassword();
+    expect(isEncryptedBackup(JSON.parse(await backupFileText()))).toBe(false);
+  });
+
+  it('factory reset forgets the backup key', async () => {
+    await BackupService.storeBackupKey(await createBackupKey(PASSWORD, FAST));
+    await BackupService.clearSettings();
+    expect(await BackupService.isBackupEncrypted()).toBe(false);
   });
 });

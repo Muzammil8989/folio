@@ -1,24 +1,17 @@
 import { parseAmount } from '@/lib/utils/currency';
-import { AmountInput, BottomSheet, BottomSheetRef, FormScrollView, SheetHeader, ThemedText } from '@/components/common';
+import { AmountInput, AppButton, BottomSheet, BottomSheetRef, FieldError, FormScrollView, SheetHeader, TextField, ThemedText } from '@/components/common';
 import { CalendarPicker, toLocalDateStr } from '@/components/common/calendar-picker';
 import { CategoryChips } from '@/features/transactions/components/category-chips';
 import { useCategories } from '@/features/categories/hooks/use-categories';
-import { useThemeColors } from '@/hooks/use-theme-colors';
 import { createHouseholdExpense, updateHouseholdExpense, type HouseholdExpenseWithCategory } from '@/lib/db/queries';
 import { NotificationService } from '@/features/notifications/services/notification-service';
 import { logger } from '@/lib/logger';
 import { toast } from '@/lib/toast';
 import { POPULAR_CURRENCIES } from '@/features/user/services/user-service';
-import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useRef, useState } from 'react';
-import {
-    ActivityIndicator,
-    Keyboard,
-    Pressable,
-    TextInput,
-    View,
-} from 'react-native';
+import { Keyboard, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { DateField } from './date-field';
 
 interface AddExpenseModalProps {
     visible: boolean;
@@ -33,9 +26,10 @@ interface AddExpenseModalProps {
     periodStart?: string;
 }
 
+type Errors = { amount?: string; category?: string };
+
 export function AddExpenseModal({ visible, onClose, onSuccess, editingExpense, currencyCode, periodStart }: AddExpenseModalProps) {
     const insets = useSafeAreaInsets();
-    const colors = useThemeColors();
     const { categories, refresh: refreshCategories } = useCategories('expense');
     const currencySymbol = POPULAR_CURRENCIES.find(c => c.code === currencyCode)?.symbol ?? '$';
 
@@ -45,6 +39,7 @@ export function AddExpenseModal({ visible, onClose, onSuccess, editingExpense, c
     const [notes, setNotes] = useState('');
     const [showCalendar, setShowCalendar] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [errors, setErrors] = useState<Errors>({});
     const amountInputRef = useRef<TextInput>(null);
     const sheetRef = useRef<BottomSheetRef>(null);
 
@@ -59,6 +54,7 @@ export function AddExpenseModal({ visible, onClose, onSuccess, editingExpense, c
     useEffect(() => {
         if (visible) {
             refreshCategories();
+            setErrors({});
             if (editingExpense) {
                 setAmount(String(editingExpense.amount));
                 setSelectedCategoryId(editingExpense.category_id);
@@ -80,14 +76,23 @@ export function AddExpenseModal({ visible, onClose, onSuccess, editingExpense, c
         sheetRef.current?.dismiss(onClose);
     };
 
+    const handleAmountChange = (v: string) => {
+        setAmount(v);
+        if (errors.amount) setErrors(e => ({ ...e, amount: undefined }));
+    };
+
+    const handleCategorySelect = (id: number) => {
+        setSelectedCategoryId(id);
+        if (errors.category) setErrors(e => ({ ...e, category: undefined }));
+    };
+
     const handleSubmit = async () => {
         const parsed = parseAmount(amount);
-        if (!amount || isNaN(parsed) || parsed <= 0) {
-            toast.error('Please enter a valid amount');
-            return;
-        }
-        if (!selectedCategoryId) {
-            toast.error('Please select a category');
+        const next: Errors = {};
+        if (!amount || isNaN(parsed) || parsed <= 0) next.amount = 'Enter an amount above zero';
+        if (!selectedCategoryId) next.category = 'Choose a category';
+        if (next.amount || next.category) {
+            setErrors(next);
             return;
         }
         setIsSubmitting(true);
@@ -144,13 +149,10 @@ export function AddExpenseModal({ visible, onClose, onSuccess, editingExpense, c
             visible={visible}
             onClose={onClose}
             maxHeight="92%"
-            paddingHorizontal={32}
-            paddingTop={48}
             paddingBottom={insets.bottom + 32}
-            gradientColors={['rgba(239,68,68,0.14)', 'rgba(239,68,68,0.04)', 'transparent']}
             keyboardAvoiding
         >
-            <SheetHeader title={isEditing ? 'Edit Expense' : 'Add Expense'} onClose={handleClose} />
+            <SheetHeader kicker="Household" title={isEditing ? 'Edit expense' : 'Add expense'} onClose={handleClose} />
 
             <FormScrollView
                 showsVerticalScrollIndicator={false}
@@ -160,78 +162,40 @@ export function AddExpenseModal({ visible, onClose, onSuccess, editingExpense, c
                 <AmountInput
                     ref={amountInputRef}
                     value={amount}
-                    onChange={setAmount}
+                    onChange={handleAmountChange}
                     currencySymbol={currencySymbol}
-                    color={colors.expense}
                 />
+                <FieldError message={errors.amount} className="-mt-3 mb-5 text-center" />
 
                 {/* Category */}
-                <View className="mb-6">
-                    <ThemedText type="kicker" className="mb-4" style={{ color: colors.textMuted }}>
-                        Category
-                    </ThemedText>
+                <ThemedText type="kicker" className="mb-3">Category</ThemedText>
+                <View className={errors.category ? 'mb-2' : 'mb-7'}>
                     <CategoryChips
                         categories={categories}
                         selectedCategoryId={selectedCategoryId}
-                        onSelect={setSelectedCategoryId}
+                        onSelect={handleCategorySelect}
                     />
                 </View>
+                <FieldError message={errors.category} className="mb-5" />
 
-                {/* Date */}
-                <View className="mb-4">
-                    <ThemedText type="kicker" className="mb-3" style={{ color: colors.textMuted }}>
-                        Date
-                    </ThemedText>
-                    <Pressable
-                        onPress={() => setShowCalendar(true)}
-                        className="flex-row items-center px-4 py-3.5 rounded-xl"
-                        style={{ backgroundColor: colors.scheme === 'dark' ? colors.gray800 : colors.gray100 }}
-                    >
-                        <Ionicons name="calendar-outline" size={18} color={colors.primary} />
-                        <ThemedText className="flex-1 ml-3 font-bold" style={{ color: colors.textPrimary }}>
-                            {formattedDate}
-                        </ThemedText>
-                        <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-                    </Pressable>
-                </View>
+                <DateField label="Date" value={formattedDate} onPress={() => setShowCalendar(true)} />
 
-                {/* Notes */}
-                <View className="mb-8">
-                    <ThemedText type="kicker" className="mb-3" style={{ color: colors.textMuted }}>
-                        Notes (optional)
-                    </ThemedText>
-                    <TextInput
-                        value={notes}
-                        onChangeText={setNotes}
-                        placeholder="Add a note..."
-                        placeholderTextColor={colors.textMuted}
-                        multiline
-                        numberOfLines={2}
-                        className="px-4 py-3 rounded-xl"
-                        style={{
-                            backgroundColor: colors.scheme === 'dark' ? colors.gray800 : colors.gray100,
-                            color: colors.textPrimary,
-                            fontWeight: '600',
-                            minHeight: 72,
-                            textAlignVertical: 'top',
-                        }}
-                    />
-                </View>
+                <TextField
+                    label="Note (optional)"
+                    value={notes}
+                    onChange={setNotes}
+                    placeholder="Add a note"
+                    multiline
+                    numberOfLines={2}
+                    containerClassName="mb-7"
+                />
 
-                {/* Submit */}
-                <Pressable
+                <AppButton
+                    label={isEditing ? 'Update expense' : 'Add expense'}
                     onPress={handleSubmit}
+                    loading={isSubmitting}
                     disabled={isSubmitting}
-                    className="w-full py-4 rounded-xl items-center"
-                    style={{ backgroundColor: colors.error }}
-                >
-                    {isSubmitting
-                        ? <ActivityIndicator color="#fff" />
-                        : <ThemedText className="font-black text-base text-white">
-                            {isEditing ? 'Update Expense' : 'Add Expense'}
-                        </ThemedText>
-                    }
-                </Pressable>
+                />
             </FormScrollView>
         </BottomSheet>
     );

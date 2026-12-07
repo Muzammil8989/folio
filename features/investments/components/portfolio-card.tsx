@@ -4,7 +4,7 @@ import { type Href, router } from 'expo-router';
 import React, { useMemo } from 'react';
 import { View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { formatPct, formatSigned, type PortfolioSummary, type SeriesPoint } from '../utils';
+import { directionGlyph, formatPct, formatSigned, type PortfolioSummary, type SeriesPoint } from '../utils';
 
 const SPARK_W = 96;
 const SPARK_H = 36;
@@ -59,7 +59,7 @@ export function PortfolioCard({
                         {fmt(summary.value)}
                     </ThemedText>
                     <ThemedText type="figure" className="text-xs mt-0.5" style={{ color: tone }}>
-                        {up ? '▲' : '▼'} {formatSigned(summary.totalReturn, fmt)} · {formatPct(summary.totalReturnPct)}
+                        {directionGlyph(summary.totalReturn)} {formatSigned(summary.totalReturn, fmt)} · {formatPct(summary.totalReturnPct)}
                         <ThemedText type="caption">
                             {'  '}{summary.openCount} {summary.openCount === 1 ? 'holding' : 'holdings'}
                         </ThemedText>

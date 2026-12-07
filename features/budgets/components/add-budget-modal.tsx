@@ -1,5 +1,5 @@
 import { parseAmount } from '@/lib/utils/currency';
-import { AmountInput, AppButton, BottomSheet, BottomSheetRef, FormScrollView, SegmentedControl, SheetHeader, ThemedText } from '@/components/common';
+import { AmountInput, AppButton, BottomSheet, BottomSheetRef, FieldError, FormScrollView, SegmentedControl, SheetHeader, ThemedText } from '@/components/common';
 import { CategoryChips } from '@/features/transactions/components/category-chips';
 import { useUser } from '@/features/user/context/user-context';
 import { BudgetWithSpend } from '../hooks/use-budgets';
@@ -36,6 +36,7 @@ export function AddBudgetModal({ visible, onClose, onSuccess, editBudget }: AddB
     const [period, setPeriod] = useState<Period>('monthly');
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState(false);
+    const [errors, setErrors] = useState<{ amount?: string; category?: string }>({});
     const amountInputRef = useRef<TextInput>(null);
     const sheetRef = useRef<BottomSheetRef>(null);
 
@@ -46,6 +47,7 @@ export function AddBudgetModal({ visible, onClose, onSuccess, editBudget }: AddB
         if (visible) {
             refreshCategories();
             setConfirmDelete(false);
+            setErrors({});
             if (editBudget) {
                 setAmount(String(editBudget.amount));
                 setSelectedCategoryId(editBudget.category_id);
@@ -71,13 +73,17 @@ export function AddBudgetModal({ visible, onClose, onSuccess, editBudget }: AddB
         setAmount('');
         setSelectedCategoryId(null);
         setPeriod('monthly');
+        setErrors({});
         sheetRef.current?.dismiss(onClose);
     };
 
     const handleSubmit = async () => {
         const parsedAmount = parseAmount(amount);
-        if (!amount || isNaN(parsedAmount) || parsedAmount <= 0) { toast.error('Please enter a valid budget amount'); return; }
-        if (!selectedCategoryId) { toast.error('Please select a category'); return; }
+        const next: typeof errors = {};
+        if (!amount || isNaN(parsedAmount) || parsedAmount <= 0) next.amount = 'Enter a valid budget amount';
+        if (!selectedCategoryId) next.category = 'Choose a category';
+        setErrors(next);
+        if (next.amount || next.category || !selectedCategoryId) return;
 
         setIsSubmitting(true);
         try {
@@ -141,13 +147,19 @@ export function AddBudgetModal({ visible, onClose, onSuccess, editBudget }: AddB
                 <AmountInput
                     ref={amountInputRef}
                     value={amount}
-                    onChange={setAmount}
+                    onChange={v => { setAmount(v); if (errors.amount) setErrors(e => ({ ...e, amount: undefined })); }}
                     currencySymbol={currencySymbol}
                 />
+                <FieldError message={errors.amount} className="text-center -mt-3 mb-5" />
 
                 <View className="mb-8">
                     <ThemedText type="kicker" className="mb-3">Category</ThemedText>
-                    <CategoryChips categories={categories} selectedCategoryId={selectedCategoryId} onSelect={setSelectedCategoryId} />
+                    <CategoryChips
+                        categories={categories}
+                        selectedCategoryId={selectedCategoryId}
+                        onSelect={id => { setSelectedCategoryId(id); if (errors.category) setErrors(e => ({ ...e, category: undefined })); }}
+                    />
+                    <FieldError message={errors.category} className="mt-2" />
                 </View>
 
                 <View className="mb-10">

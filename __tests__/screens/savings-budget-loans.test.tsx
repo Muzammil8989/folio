@@ -57,7 +57,8 @@ describe('Savings: contribute sheet', () => {
   it('rejects a contribution above what is left, instead of silently dropping the extra', async () => {
     const { goal, onSuccess } = await setup(80, 100);
     await contribute('50');
-    expect(toast.error).toHaveBeenCalledWith('Only $20.00 left to reach this goal');
+    expect(screen.getByText('Only $20.00 left to reach this goal')).toBeTruthy();
+    expect(toast.error).not.toHaveBeenCalled();
     expect(savedAmount(goal.id).saved_amount).toBe(80);
     expect(onSuccess).not.toHaveBeenCalled();
   });
@@ -78,7 +79,8 @@ describe('Savings: contribute sheet', () => {
   it('blocks a deposit larger than the account holds', async () => {
     const { goal, onSuccess } = await setup(0, 5000);
     await contribute('900');
-    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/^Not enough in /));
+    expect(screen.getByText(/^Not enough in .+\. Available: /)).toBeTruthy();
+    expect(toast.error).not.toHaveBeenCalled();
     expect(savedAmount(goal.id).saved_amount).toBe(0);
     expect(onSuccess).not.toHaveBeenCalled();
   });
@@ -190,13 +192,13 @@ describe('Loans: due date label', () => {
       />
     );
 
-  it('says "Due Today" and "Due Tomorrow" by calendar day', async () => {
+  it('says "Due today" and "Due tomorrow" by calendar day', async () => {
     await renderLoan(daysFromToday(0));
-    expect(screen.getByText('Due Today')).toBeTruthy();
+    expect(screen.getByText('Due today')).toBeTruthy();
   });
 
   it('counts whole days', async () => {
     await renderLoan(daysFromToday(1));
-    expect(screen.getByText('Due Tomorrow')).toBeTruthy();
+    expect(screen.getByText('Due tomorrow')).toBeTruthy();
   });
 });

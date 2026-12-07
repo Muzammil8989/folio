@@ -29,6 +29,7 @@ import { usePortfolio } from '@/features/investments/hooks/use-portfolio';
 import {
     allocation,
     ASSET_TYPE_LABELS,
+    directionGlyph,
     formatPct,
     formatSigned,
     holdingColor,
@@ -219,10 +220,9 @@ export default function InvestmentsScreen() {
                                 {fmt(summary.value)}
                             </ThemedText>
                             <ThemedText type="figure" className="text-sm" style={{ color: totalTone }}>
-                                {summary.totalReturn >= 0 ? '▲' : '▼'} {formatSigned(summary.totalReturn, fmt)} ({formatPct(summary.totalReturnPct)})
+                                {directionGlyph(summary.totalReturn)} {formatSigned(summary.totalReturn, fmt)} ({formatPct(summary.totalReturnPct)})
                                 <ThemedText type="caption"> total return</ThemedText>
                             </ThemedText>
-                            <ThemedText type="caption" className="mt-0.5">Total return = {FIGURE_DEFINITIONS.totalReturn.toLowerCase()}</ThemedText>
                         </View>
 
                         <View className="px-5 mt-5 flex-row flex-wrap" style={{ gap: 10 }}>

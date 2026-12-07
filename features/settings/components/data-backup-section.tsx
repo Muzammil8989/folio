@@ -1,7 +1,8 @@
-import { AppButton, AppModal, SheetHeader, ThemedText } from '@/components/common';
+import { AppButton, AppModal, SheetHeader, TextField, ThemedText } from '@/components/common';
+import { BackupDecryptError, BackupPasswordRequiredError } from '@/features/backup/services/backup-crypto';
 import { MAX_CONTENT_WIDTH } from '@/hooks/use-content-width';
 import { useThemeColors } from '@/hooks/use-theme-colors';
-import { BackupService } from '@/features/backup/services/backup-service';
+import { BackupService, type PickedBackup } from '@/features/backup/services/backup-service';
 import { logger } from '@/lib/logger';
 import { useModalActions } from '@/providers/modal-context';
 import { useUser } from '@/features/user/context/user-context';
@@ -10,6 +11,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, InteractionManager, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BackupPasswordSheet } from './backup-password-sheet';
 import { SettingsGroup } from './settings-group';
 import { SettingsItem } from './settings-item';
 import { ToggleRow } from './toggle-row';
@@ -26,15 +28,23 @@ export function DataBackupSection({ onRestoreComplete }: { onRestoreComplete?: (
     const [isExporting, setIsExporting] = useState(false);
     const [isImporting, setIsImporting] = useState(false);
     const [showRestoreModal, setShowRestoreModal] = useState(false);
+    const [backupEncrypted, setBackupEncrypted] = useState(false);
+    const [showPasswordSheet, setShowPasswordSheet] = useState(false);
+    // An encrypted file waiting for its password (restore sheet shows the field).
+    const [pendingFile, setPendingFile] = useState<PickedBackup | null>(null);
+    const [restorePassword, setRestorePassword] = useState('');
+    const [restoreError, setRestoreError] = useState<string | null>(null);
 
     // Always read from SecureStore — this is the single source of truth
     const loadPrefs = useCallback(async () => {
-        const [enabled, last] = await Promise.all([
+        const [enabled, last, encrypted] = await Promise.all([
             BackupService.getAutoBackupEnabled(),
             BackupService.getLastBackupTime(),
+            BackupService.isBackupEncrypted(),
         ]);
         setAutoBackupEnabled(enabled);
         setLastExportTime(last);
+        setBackupEncrypted(encrypted);
     }, []);
 
     useEffect(() => { loadPrefs(); }, [loadPrefs]);
@@ -49,7 +59,12 @@ export function DataBackupSection({ onRestoreComplete }: { onRestoreComplete?: (
             if (!result) return; // skipped (no folder) — only happens for silent auto-backup
             const { fileName, location } = result;
             await loadPrefs(); // re-read SecureStore so display is always accurate
-            Alert.alert('Backup Saved', `"${fileName}" has been saved to ${location}.`);
+            Alert.alert(
+                'Backup saved',
+                backupEncrypted
+                    ? `"${fileName}" has been saved to ${location}. It is encrypted with your backup password.`
+                    : `"${fileName}" has been saved to ${location}.\n\nIt isn't encrypted: anyone who gets the file can read your finances. Set a backup password to protect future backups.`,
+            );
         } catch (error) {
             logger.error('Export failed', error);
             const msg = error instanceof Error ? error.message : 'Unknown error';
@@ -61,6 +76,45 @@ export function DataBackupSection({ onRestoreComplete }: { onRestoreComplete?: (
 
     // ── Restore ─────────────────────────────────────────────────────────────
 
+    const closeRestore = () => {
+        setShowRestoreModal(false);
+        setPendingFile(null);
+        setRestorePassword('');
+        setRestoreError(null);
+    };
+
+    /** Open a picked file (asking for its password if needed) and restore it. */
+    const restorePicked = async (picked: PickedBackup, password?: string) => {
+        try {
+            const data = await BackupService.openPickedBackup(picked, password);
+            const result = await BackupService.restoreData(data);
+            if (result.profile) await updateProfile(result.profile);
+            closeRestore();
+            await loadPrefs();
+            InteractionManager.runAfterInteractions(() => {
+                Alert.alert('Restore complete', result.message, [
+                    { text: 'OK', onPress: () => onRestoreComplete?.() },
+                ]);
+            });
+        } catch (error) {
+            if (error instanceof BackupPasswordRequiredError) {
+                // Keep the sheet open and ask for the password.
+                setPendingFile(picked);
+                return;
+            }
+            if (error instanceof BackupDecryptError) {
+                setRestoreError(error.message);
+                return;
+            }
+            logger.error('Restore failed', error);
+            const msg = error instanceof Error ? error.message : 'Unknown error';
+            closeRestore();
+            InteractionManager.runAfterInteractions(() => {
+                Alert.alert('Restore failed', msg);
+            });
+        }
+    };
+
     // Open the picker WITHOUT closing the modal first.
     // The system file picker appears on top of the modal; if the user
     // cancels it they land back on the warning sheet and can try again.
@@ -68,27 +122,27 @@ export function DataBackupSection({ onRestoreComplete }: { onRestoreComplete?: (
         if (isImporting) return;
         setIsImporting(true);
         try {
-            const result = await BackupService.pickAndRestoreBackup();
-            if (result.profile) await updateProfile(result.profile);
-            // File was selected and restore succeeded — now close the sheet
-            setShowRestoreModal(false);
-            await loadPrefs();
-            InteractionManager.runAfterInteractions(() => {
-                Alert.alert('Restore Complete', result.message, [
-                    { text: 'OK', onPress: () => onRestoreComplete?.() },
-                ]);
-            });
+            await restorePicked(await BackupService.pickBackupFile());
         } catch (error) {
             const msg = error instanceof Error ? error.message : 'Unknown error';
-            if (msg === 'No file selected') {
-                // User cancelled picker — leave modal open so they can retry
-                return;
-            }
+            // User cancelled picker: leave the sheet open so they can retry.
+            if (msg === 'No file selected') return;
             logger.error('Restore failed', error);
-            setShowRestoreModal(false);
+            closeRestore();
             InteractionManager.runAfterInteractions(() => {
-                Alert.alert('Restore Failed', msg);
+                Alert.alert('Restore failed', msg);
             });
+        } finally {
+            setIsImporting(false);
+        }
+    };
+
+    const handleUnlockAndRestore = async () => {
+        if (!pendingFile || isImporting) return;
+        if (!restorePassword) { setRestoreError('Enter the backup password.'); return; }
+        setIsImporting(true);
+        try {
+            await restorePicked(pendingFile, restorePassword);
         } finally {
             setIsImporting(false);
         }
@@ -140,6 +194,13 @@ export function DataBackupSection({ onRestoreComplete }: { onRestoreComplete?: (
                     disabled={isExporting}
                 />
                 <SettingsItem
+                    icon={backupEncrypted ? 'lock-closed-outline' : 'lock-open-outline'}
+                    title="Backup password"
+                    subtitle={backupEncrypted ? 'Backups are encrypted' : 'Off: anyone with a backup file can read it'}
+                    value={backupEncrypted ? 'On' : 'Off'}
+                    onPress={() => setShowPasswordSheet(true)}
+                />
+                <SettingsItem
                     icon={isImporting ? 'hourglass-outline' : 'cloud-upload-outline'}
                     title={isImporting ? 'Restoring…' : 'Restore from backup'}
                     subtitle="Replace everything with a backup file"
@@ -162,12 +223,12 @@ export function DataBackupSection({ onRestoreComplete }: { onRestoreComplete?: (
                 visible={showRestoreModal}
                 transparent
                 animationType="slide"
-                onRequestClose={() => setShowRestoreModal(false)}
+                onRequestClose={closeRestore}
             >
                 <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' }}>
                     <Pressable
                         style={{ flex: 1 }}
-                        onPress={() => setShowRestoreModal(false)}
+                        onPress={closeRestore}
                         accessibilityRole="button"
                         accessibilityLabel="Close"
                     />
@@ -187,8 +248,36 @@ export function DataBackupSection({ onRestoreComplete }: { onRestoreComplete?: (
                         }}
                     >
                         <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: colors.borderStrong, alignSelf: 'center', marginBottom: 20 }} />
-                        <SheetHeader kicker="Backup" title="Restore from backup" onClose={() => setShowRestoreModal(false)} />
+                        <SheetHeader kicker="Backup" title="Restore from backup" onClose={closeRestore} />
 
+                        {pendingFile ? (
+                            <>
+                                <ThemedText style={{ color: colors.textSecondary }} className="text-[15px] leading-6 mb-4">
+                                    This backup is encrypted. Enter the password it was saved with.
+                                </ThemedText>
+                                <TextField
+                                    label="Backup password"
+                                    value={restorePassword}
+                                    onChange={v => { setRestorePassword(v); setRestoreError(null); }}
+                                    secureTextEntry
+                                    autoCapitalize="none"
+                                    autoCorrect={false}
+                                    autoFocus
+                                    error={restoreError}
+                                    containerClassName="mb-6"
+                                />
+                                <AppButton
+                                    label={isImporting ? 'Restoring…' : 'Unlock and restore'}
+                                    icon="lock-open-outline"
+                                    onPress={handleUnlockAndRestore}
+                                    loading={isImporting}
+                                    disabled={isImporting}
+                                />
+                                <View className="h-2" />
+                                <AppButton label="Cancel" variant="secondary" onPress={closeRestore} />
+                            </>
+                        ) : (
+                        <>
                         <ThemedText style={{ color: colors.textSecondary }} className="text-[15px] leading-6 mb-4">
                             Choose a Folio backup file (.json). Its data will replace what is on this phone.
                         </ThemedText>
@@ -214,10 +303,19 @@ export function DataBackupSection({ onRestoreComplete }: { onRestoreComplete?: (
                             disabled={isImporting}
                         />
                         <View className="h-2" />
-                        <AppButton label="Cancel" variant="secondary" onPress={() => setShowRestoreModal(false)} />
+                        <AppButton label="Cancel" variant="secondary" onPress={closeRestore} />
+                        </>
+                        )}
                     </View>
                 </View>
             </AppModal>
+
+            <BackupPasswordSheet
+                visible={showPasswordSheet}
+                enabled={backupEncrypted}
+                onClose={() => setShowPasswordSheet(false)}
+                onChanged={loadPrefs}
+            />
         </>
     );
 }

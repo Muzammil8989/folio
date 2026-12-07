@@ -3,6 +3,7 @@ import { fonts } from '@/theme/typography';
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { ThemedText } from './themed-text';
 
 type IoniconsName = React.ComponentProps<typeof Ionicons>['name'];
@@ -39,6 +40,12 @@ export function AppButton({
 
   const isDisabled = disabled || loading;
 
+  // Press feedback: a slight scale-down (120ms) on every platform. Reanimated
+  // skips it under Reduce Motion; the pressed tint still shows.
+  const scale = useSharedValue(1);
+  const pressStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const pressTo = (v: number) => { scale.value = withTiming(v, { duration: 120, easing: Easing.out(Easing.quad) }); };
+
   // ── Background color ──────────────────────────────────────────────────────
   const bgColor = color ?? (
     variant === 'primary'     ? colors.primary :
@@ -63,8 +70,11 @@ export function AppButton({
     : undefined;
 
   return (
+    <Animated.View style={[pressStyle, flex && { flex: 1 }]}>
     <Pressable
       onPress={onPress}
+      onPressIn={() => pressTo(0.98)}
+      onPressOut={() => pressTo(1)}
       disabled={isDisabled}
       android_ripple={{ color: colors.btnGhostBgPressed, borderless: false }}
       style={[
@@ -100,13 +110,14 @@ export function AppButton({
             </View>
           )}
 
-          {/* iOS pressed state layer */}
-          {pressed && Platform.OS === 'ios' && (
+          {/* Pressed tint (Android shows its ripple instead) */}
+          {pressed && Platform.OS !== 'android' && (
             <View style={[StyleSheet.absoluteFillObject, styles.pressedOverlay]} pointerEvents="none" />
           )}
         </>
       )}
     </Pressable>
+    </Animated.View>
   );
 }
 

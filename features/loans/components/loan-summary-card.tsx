@@ -1,7 +1,8 @@
-import { AppCard, ThemedText } from '@/components/common';
+import { Skeleton, StatFigure, ThemedText } from '@/components/common';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { LoanSummary } from '@/features/loans/hooks/use-loans';
 import { UserService } from '@/features/user/services/user-service';
+import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { View } from 'react-native';
 
@@ -10,65 +11,67 @@ interface LoanSummaryCardProps {
   currencyCode: string;
 }
 
+/**
+ * What's still out on loan both ways, and the net position. Open layout
+ * (no card): two figures split by a hairline, then a ruled net line.
+ */
 export function LoanSummaryCard({ summary, currencyCode }: LoanSummaryCardProps) {
   const colors = useThemeColors();
 
   const net = summary.totalGiven - summary.totalTaken;
-  const netLabel = net > 0
-    ? `You are owed ${UserService.formatCurrency(net, currencyCode)}`
-    : net < 0
-    ? `You owe ${UserService.formatCurrency(Math.abs(net), currencyCode)}`
-    : 'All settled up';
-  const netColor = net > 0 ? colors.warning : net < 0 ? colors.info : colors.success;
+  const netAmount = UserService.formatCurrency(Math.abs(net), currencyCode);
+  const netLabel = net > 0 ? 'You are owed' : net < 0 ? 'You owe' : 'All settled up';
 
   return (
-    <AppCard accentColor={netColor} className="mx-6 mb-4 p-0">
+    <View className="px-5 pt-3">
       <View className="flex-row">
-        {/* Given Out */}
-        <View
-          className="flex-1 p-5"
-          style={{ borderRightWidth: 1, borderRightColor: colors.divider }}
-        >
-          <View className="flex-row items-center gap-2 mb-2">
-            <View className="w-2 h-2 rounded-full" style={{ backgroundColor: colors.warning }} />
-            <ThemedText type="kicker" style={{ color: colors.textMuted }}>
-              Given Out
-            </ThemedText>
-          </View>
-          <ThemedText className="text-lg font-black" style={{ color: colors.warning, fontFamily: 'SpaceGrotesk_700Bold' }}>
-            {UserService.formatCurrency(summary.totalGiven, currencyCode)}
-          </ThemedText>
-          <ThemedText className="text-xs mt-0.5" style={{ color: colors.textMuted }}>
-            pending recovery
-          </ThemedText>
+        <View className="flex-1">
+          <StatFigure label="Given out" value={UserService.formatCurrency(summary.totalGiven, currencyCode)} />
+          <ThemedText type="caption" className="mt-0.5">Pending recovery</ThemedText>
         </View>
-
-        {/* Taken */}
-        <View className="flex-1 p-5">
-          <View className="flex-row items-center gap-2 mb-2">
-            <View className="w-2 h-2 rounded-full" style={{ backgroundColor: colors.info }} />
-            <ThemedText type="kicker" style={{ color: colors.textMuted }}>
-              Taken
-            </ThemedText>
-          </View>
-          <ThemedText className="text-lg font-black" style={{ color: colors.info, fontFamily: 'SpaceGrotesk_700Bold' }}>
-            {UserService.formatCurrency(summary.totalTaken, currencyCode)}
-          </ThemedText>
-          <ThemedText className="text-xs mt-0.5" style={{ color: colors.textMuted }}>
-            pending repayment
-          </ThemedText>
+        <View className="w-px bg-divider dark:bg-dark-divider mx-4" />
+        <View className="flex-1">
+          <StatFigure label="Taken" value={UserService.formatCurrency(summary.totalTaken, currencyCode)} />
+          <ThemedText type="caption" className="mt-0.5">Pending repayment</ThemedText>
         </View>
       </View>
 
-      {/* Net line */}
       <View
-        className="px-5 py-3 flex-row items-center justify-center"
-        style={{ borderTopWidth: 1, borderTopColor: colors.divider }}
+        className="flex-row items-center justify-between mt-4 py-3 border-t border-b border-divider dark:border-dark-divider"
+        accessible
+        accessibilityLabel={net === 0 ? netLabel : `${netLabel} ${netAmount}`}
       >
-        <ThemedText className="text-sm font-bold" style={{ color: netColor }}>
-          {netLabel}
-        </ThemedText>
+        <View className="flex-row items-center">
+          <Ionicons
+            name={net > 0 ? 'arrow-up-outline' : net < 0 ? 'arrow-down-outline' : 'checkmark'}
+            size={15}
+            color={colors.textSecondary}
+            style={{ marginRight: 6 }}
+          />
+          <ThemedText type="label" style={{ color: colors.textSecondary }}>{netLabel}</ThemedText>
+        </View>
+        {net !== 0 && (
+          <ThemedText type="figure" className="text-[15px]" numberOfLines={1}>{netAmount}</ThemedText>
+        )}
       </View>
-    </AppCard>
+    </View>
+  );
+}
+
+/** Mirrors LoanSummaryCard while the first load runs. */
+export function LoanSummarySkeleton() {
+  return (
+    <View className="px-5 pt-3">
+      <View style={{ flexDirection: 'row', gap: 32 }}>
+        {[0, 1].map(i => (
+          <View key={i} style={{ flex: 1 }}>
+            <Skeleton width="50%" height={10} borderRadius={4} style={{ marginBottom: 8 }} />
+            <Skeleton width="80%" height={24} borderRadius={6} style={{ marginBottom: 6 }} />
+            <Skeleton width="60%" height={10} borderRadius={4} />
+          </View>
+        ))}
+      </View>
+      <Skeleton height={16} borderRadius={4} style={{ marginTop: 28 }} />
+    </View>
   );
 }

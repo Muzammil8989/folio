@@ -1,10 +1,11 @@
-import { ThemedText } from '@/components/common';
+import { StatusBadge, ThemedText } from '@/components/common';
+import { Pressable } from '@/components/common/pressable';
 import { UserService } from '@/features/user/services/user-service';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { IoniconsName } from '@/types';
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 export type RecurringFrequency = 'daily' | 'weekly' | 'monthly' | 'yearly';
@@ -46,8 +47,13 @@ interface RecurringRowProps {
 }
 
 /**
- * One recurring income / expense card. Memoized; callbacks receive the item so
- * the screen can pass stable handlers.
+ * One recurring income / expense as a ruled row:
+ *
+ *   (icon)  Rent                          −$1,200.00
+ *           Monthly · Bank · note             Paused
+ *           [Edit] [Pause] [Delete]
+ *
+ * Memoized; callbacks receive the item so the screen can pass stable handlers.
  */
 export const RecurringRow = React.memo(function RecurringRow({
     item,
@@ -62,102 +68,103 @@ export const RecurringRow = React.memo(function RecurringRow({
     const isPaused = item.is_active !== 1;
     const icon = item.categoryIcon || (isIncome ? 'wallet' : 'fast-food');
     const color = item.categoryColor || colors.primary;
+    const name = item.categoryName || 'Unknown';
+    const detail = [FREQUENCY_LABELS[item.frequency] || item.frequency, item.accountName, item.notes]
+        .filter(Boolean)
+        .join(' · ');
 
     return (
-        <View
-            style={{
-                opacity: isPaused ? 0.55 : 1,
-                marginBottom: 16,
-            }}
+        <Animated.View
+            entering={index < ANIMATED_ROWS ? FadeInDown.delay(index * 50).duration(300) : undefined}
+            className="py-4 border-b border-divider dark:border-dark-divider"
         >
-            <Animated.View
-                entering={index < ANIMATED_ROWS ? FadeInDown.delay(index * 50).duration(300) : undefined}
-                style={{
-                    backgroundColor: colors.backgroundAlt,
-                    borderRadius: 24,
-                    padding: 20,
-                }}
-            >
-            <View className="flex-row items-center mb-4">
+            <View className="flex-row items-center">
                 <View
-                    className="mr-4 items-center justify-center"
-                    style={{ width: 36, height: 36 }}
+                    className="w-9 h-9 rounded-full items-center justify-center mr-3 border border-divider dark:border-dark-divider"
+                    accessibilityElementsHidden
+                    importantForAccessibility="no-hide-descendants"
                 >
-                    <Ionicons name={icon as IoniconsName} size={24} color={color} />
+                    <Ionicons name={icon as IoniconsName} size={17} color={isPaused ? colors.textMuted : color} />
                 </View>
-                <View className="flex-1">
-                    <ThemedText className="text-lg font-bold mb-0.5">
-                        {item.categoryName || 'Unknown'}
+                <View className="flex-1 min-w-0 mr-3">
+                    <ThemedText type="defaultSemiBold" className="text-[15px] leading-5" numberOfLines={1}>
+                        {name}
                     </ThemedText>
-                    <View className="flex-row items-center gap-2">
-                        <View className="px-2 py-0.5 rounded-md" style={{ backgroundColor: isIncome ? `${colors.success}20` : `${colors.error}20` }}>
-                            <ThemedText className="text-[11px] font-bold" style={{ color: isIncome ? colors.success : colors.error }}>
-                                {isIncome ? 'INCOME' : 'EXPENSE'}
-                            </ThemedText>
-                        </View>
-                        <View className="px-2 py-0.5 rounded-md" style={{ borderWidth: 1, borderColor: colors.borderStrong }}>
-                            <ThemedText className="text-[11px] font-bold" style={{ color: colors.primary }}>
-                                {FREQUENCY_LABELS[item.frequency] || item.frequency}
-                            </ThemedText>
-                        </View>
-                        {isPaused && (
-                            <View className="px-2 py-0.5 rounded-md" style={{ backgroundColor: `${colors.warning}20` }}>
-                                <ThemedText className="text-[11px] font-bold" style={{ color: colors.warning }}>PAUSED</ThemedText>
-                            </View>
-                        )}
-                    </View>
+                    <ThemedText type="caption" className="mt-0.5" numberOfLines={1}>
+                        {detail}
+                    </ThemedText>
                 </View>
-                <ThemedText className="text-lg font-bold" style={{ color: isIncome ? colors.success : colors.error, fontFamily: 'SpaceGrotesk_700Bold' }}>
-                    {isIncome ? '+' : '-'}{UserService.formatCurrency(item.amount, currency)}
-                </ThemedText>
+                <View className="items-end">
+                    <ThemedText
+                        type="figure"
+                        className="text-[15px]"
+                        style={{ color: isPaused ? colors.textMuted : isIncome ? colors.income : colors.textPrimary }}
+                        numberOfLines={1}
+                    >
+                        {isIncome ? '+' : '−'}{UserService.formatCurrency(item.amount, currency)}
+                    </ThemedText>
+                    {isPaused && (
+                        <View className="mt-1">
+                            <StatusBadge label="Paused" tone="warning" icon="pause" />
+                        </View>
+                    )}
+                </View>
             </View>
 
-            {/* Info row */}
-            <View className="flex-row items-center mb-4 pl-[52px]">
-                {item.accountName && (
-                    <View className="flex-row items-center mr-4">
-                        <Ionicons name="wallet-outline" size={12} color={colors.textMuted} />
-                        <ThemedText className="text-xs ml-1" style={{ color: colors.textMuted }}>{item.accountName}</ThemedText>
-                    </View>
-                )}
-                {item.notes && (
-                    <View className="flex-row items-center flex-1">
-                        <Ionicons name="document-text-outline" size={12} color={colors.textMuted} />
-                        <ThemedText className="text-xs ml-1 flex-1" style={{ color: colors.textMuted }} numberOfLines={1}>{item.notes}</ThemedText>
-                    </View>
-                )}
-            </View>
-
-            {/* Action buttons */}
-            <View className="flex-row gap-2 pl-[52px]">
-                <Pressable
+            {/* Actions */}
+            <View className="flex-row mt-3 pl-12" style={{ gap: 8 }}>
+                <RowAction
+                    icon="create-outline"
+                    label="Edit"
+                    accessibilityLabel={`Edit ${name}`}
+                    color={colors.textPrimary}
                     onPress={() => onEdit(item)}
-                    className="flex-1 flex-row items-center justify-center gap-2 py-3 rounded-xl"
-                    style={{ backgroundColor: `${colors.primary}10` }}
-                >
-                    <Ionicons name="create-outline" size={16} color={colors.primary} />
-                    <ThemedText className="text-xs font-bold" style={{ color: colors.primary }}>Edit</ThemedText>
-                </Pressable>
-                <Pressable
+                />
+                <RowAction
+                    icon={isPaused ? 'play' : 'pause'}
+                    label={isPaused ? 'Resume' : 'Pause'}
+                    accessibilityLabel={`${isPaused ? 'Resume' : 'Pause'} ${name}`}
+                    color={colors.textPrimary}
                     onPress={() => onToggleActive(item)}
-                    className="flex-1 flex-row items-center justify-center gap-2 py-3 rounded-xl"
-                    style={{ backgroundColor: isPaused ? `${colors.success}10` : `${colors.warning}10` }}
-                >
-                    <Ionicons name={isPaused ? 'play' : 'pause'} size={16} color={isPaused ? colors.success : colors.warning} />
-                    <ThemedText className="text-xs font-bold" style={{ color: isPaused ? colors.success : colors.warning }}>
-                        {isPaused ? 'Resume' : 'Pause'}
-                    </ThemedText>
-                </Pressable>
-                <Pressable
+                />
+                <RowAction
+                    icon="trash-outline"
+                    label="Delete"
+                    accessibilityLabel={`Delete ${name}`}
+                    color={colors.error}
                     onPress={() => onDelete(item)}
-                    className="flex-1 flex-row items-center justify-center gap-2 py-3 rounded-xl"
-                    style={{ backgroundColor: `${colors.error}10` }}
-                >
-                    <Ionicons name="trash-outline" size={16} color={colors.expense} />
-                    <ThemedText className="text-xs font-bold" style={{ color: colors.expense }}>Delete</ThemedText>
-                </Pressable>
+                />
             </View>
         </Animated.View>
-        </View>
     );
 });
+
+/** Small outlined pill; the 8px hit slop takes the 36px pill to a 44px+ target. */
+function RowAction({
+    icon,
+    label,
+    accessibilityLabel,
+    color,
+    onPress,
+}: {
+    icon: IoniconsName;
+    label: string;
+    accessibilityLabel: string;
+    color: string;
+    onPress: () => void;
+}) {
+    const colors = useThemeColors();
+    return (
+        <Pressable
+            onPress={onPress}
+            accessibilityRole="button"
+            accessibilityLabel={accessibilityLabel}
+            hitSlop={8}
+            className="flex-row items-center min-h-[36px] px-3 rounded-full border border-borderStrong dark:border-dark-borderStrong"
+            style={({ pressed }) => pressed && { backgroundColor: colors.backgroundAlt }}
+        >
+            <Ionicons name={icon} size={14} color={color} />
+            <ThemedText type="label" className="ml-1" style={{ color }}>{label}</ThemedText>
+        </Pressable>
+    );
+}

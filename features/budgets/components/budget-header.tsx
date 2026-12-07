@@ -1,4 +1,4 @@
-import { Rule, ScreenHeader, SegmentedControl, ThemedText, type SegmentOption } from '@/components/common';
+import { ProgressBar, Rule, ScreenHeader, SegmentedControl, ThemedText, type SegmentOption } from '@/components/common';
 import { UserService } from '@/features/user/services/user-service';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import React from 'react';
@@ -65,7 +65,7 @@ export function BudgetHeader({
                     <View className="flex-row">
                         <View className="flex-1">
                             <ThemedText type="kicker" className="mb-1" numberOfLines={1}>
-                                {isMonthlyEquivalent ? 'Spent / month' : 'Total Spent'}
+                                {isMonthlyEquivalent ? 'Spent / month' : 'Total spent'}
                             </ThemedText>
                             <ThemedText type="figure" className="text-[26px] leading-8" numberOfLines={1} adjustsFontSizeToFit>
                                 {UserService.formatCurrency(totalSpent, currency)}
@@ -74,7 +74,7 @@ export function BudgetHeader({
                         <View className="w-px bg-divider dark:bg-dark-divider mx-4" />
                         <View className="flex-1 items-end">
                             <ThemedText type="kicker" className="mb-1" numberOfLines={1}>
-                                {isMonthlyEquivalent ? 'Budget / month' : 'Total Budget'}
+                                {isMonthlyEquivalent ? 'Budget / month' : 'Total budget'}
                             </ThemedText>
                             <ThemedText type="figure" className="text-[26px] leading-8" numberOfLines={1} adjustsFontSizeToFit>
                                 {UserService.formatCurrency(totalBudgeted, currency)}
@@ -83,16 +83,8 @@ export function BudgetHeader({
                     </View>
 
                     {/* Progress rule */}
-                    <View
-                        className="h-1 rounded-full overflow-hidden mt-4 mb-2 bg-backgroundAlt dark:bg-dark-surfaceAlt"
-                        accessible
-                        accessibilityRole="progressbar"
-                        accessibilityValue={{ min: 0, max: 100, now: Math.min(Math.round(overallPercent), 100) }}
-                    >
-                        <View
-                            style={{ width: `${Math.min(overallPercent, 100)}%`, backgroundColor: overallColor }}
-                            className="h-full rounded-full"
-                        />
+                    <View className="mt-4 mb-2">
+                        <ProgressBar percent={overallPercent} height={4} color={overallColor} accessibilityLabel="Total budget used" />
                     </View>
 
                     <View className="flex-row justify-between items-center">

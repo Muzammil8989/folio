@@ -38,6 +38,7 @@ export default function SettingsScreen() {
 
     const [editName, setEditName] = useState(profile.name);
     const [editAvatar, setEditAvatar] = useState(profile.avatar);
+    const [nameError, setNameError] = useState<string | null>(null);
 
     // Reload on focus too: coming back from security-setup may have added a
     // PIN without changing "security enabled" (biometric-only → PIN).
@@ -61,6 +62,7 @@ export default function SettingsScreen() {
 const openProfileModal = () => {
         setEditName(profile.name);
         setEditAvatar(profile.avatar);
+        setNameError(null);
         setIsProfileModalVisible(true);
     };
 
@@ -80,8 +82,8 @@ const openProfileModal = () => {
     };
 
     const saveProfile = async () => {
-        if (!editName.trim()) { Alert.alert('Error', 'Name cannot be empty.'); return; }
-        if (editName.trim().length > 50) { Alert.alert('Error', 'Name must be 50 characters or less.'); return; }
+        if (!editName.trim()) { setNameError('Enter your name'); return; }
+        if (editName.trim().length > 50) { setNameError('Name must be 50 characters or less'); return; }
         await updateProfile({ name: editName.trim(), avatar: editAvatar });
         setIsProfileModalVisible(false);
     };
@@ -107,6 +109,13 @@ const openProfileModal = () => {
     };
 
     const handleFactoryReset = async () => {
+        // With an app PIN, the PIN authorises the wipe (the reset screen
+        // verifies it). Device biometrics alone were skipped entirely on
+        // phones without them, leaving only a confirm dialog.
+        if (isPinSet) {
+            router.push({ pathname: '/security-setup', params: { mode: 'reset' } });
+            return;
+        }
         try {
             const hasHardware = await LocalAuthentication.hasHardwareAsync();
             const isEnrolled = await LocalAuthentication.isEnrolledAsync();
@@ -203,7 +212,8 @@ const openProfileModal = () => {
                 visible={isProfileModalVisible}
                 name={editName}
                 avatar={editAvatar}
-                onNameChange={setEditName}
+                onNameChange={v => { setEditName(v); setNameError(null); }}
+                nameError={nameError}
                 onAvatarPress={pickImage}
                 onSave={saveProfile}
                 onClose={() => setIsProfileModalVisible(false)}

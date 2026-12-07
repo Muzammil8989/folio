@@ -1,7 +1,7 @@
 import { parseAmount } from '@/lib/utils/currency';
 import { AppButton, BottomSheet, BottomSheetRef, CalendarPicker, FormScrollView, SheetHeader, toLocalDateStr } from '@/components/common';
 import { AccountPicker } from './account-picker';
-import { TransactionFormFields, type TxType } from './transaction-form-fields';
+import { TransactionFormFields, type TransactionFormErrors, type TxType } from './transaction-form-fields';
 import { useUser } from '@/features/user/context/user-context';
 import { useAccounts } from '@/features/accounts/hooks/use-accounts';
 import { useCategories } from '@/features/categories/hooks/use-categories';
@@ -16,6 +16,9 @@ import { POPULAR_CURRENCIES, UserService } from '@/features/user/services/user-s
 import React, { useRef, useState } from 'react';
 import { Keyboard, TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+/** `balance` (not enough money) is shown under the amount, but also clears when the account changes. */
+type FormErrors = TransactionFormErrors & { balance?: string };
 
 interface AddTransactionModalProps {
     visible: boolean;
@@ -43,6 +46,7 @@ export function AddTransactionModal({ visible, onClose, onSuccess, initialType =
     const [showAccountPicker, setShowAccountPicker] = useState(false);
     const [toAccountId, setToAccountId] = useState<number | null>(null);
     const [pickerTarget, setPickerTarget] = useState<'from' | 'to'>('from');
+    const [errors, setErrors] = useState<FormErrors>({});
     const amountInputRef = useRef<TextInput>(null);
     const sheetRef = useRef<BottomSheetRef>(null);
 
@@ -56,6 +60,7 @@ export function AddTransactionModal({ visible, onClose, onSuccess, initialType =
             setTransactionType(initialType);
             setSelectedCategoryId(null);
             setIsRecurring(false);
+            setErrors({});
             // The modal stays mounted in the tab layout; refresh "today" on
             // every open so it isn't stuck on the day the app was launched.
             setDate(toLocalDateStr(new Date()));
@@ -121,8 +126,20 @@ export function AddTransactionModal({ visible, onClose, onSuccess, initialType =
         setShowDatePicker(false);
         setShowAccountPicker(false);
         setToAccountId(null);
+        setErrors({});
         if (accounts.length > 0) setSelectedAccountId(accounts[0].id);
     };
+
+    const clearErrors = (...keys: (keyof FormErrors)[]) =>
+        setErrors(prev => {
+            if (!keys.some(k => prev[k])) return prev;
+            const next = { ...prev };
+            keys.forEach(k => delete next[k]);
+            return next;
+        });
+
+    const notEnoughMessage = (name: string | undefined, available: number) =>
+        `Not enough in ${name ?? 'this account'}. Available: ${UserService.formatCurrency(available, profile.currency)}`;
 
     const handleClose = () => {
         amountInputRef.current?.blur();
@@ -132,24 +149,34 @@ export function AddTransactionModal({ visible, onClose, onSuccess, initialType =
 
     const handleSubmit = async () => {
         const parsedAmount = parseAmount(amount);
-        if (!amount || isNaN(parsedAmount) || parsedAmount <= 0) {
-            toast.error('Please enter a valid amount');
-            return;
+        const next: FormErrors = {};
+        if (!amount || isNaN(parsedAmount) || parsedAmount <= 0) next.amount = 'Enter a valid amount';
+        else if (parsedAmount > 999_999_999) next.amount = 'Amount is too large';
+
+        if (transactionType === 'transfer') {
+            if (!selectedAccountId) next.account = 'Choose the account to move money from';
+            if (!toAccountId) next.toAccount = 'Choose the account to move money into';
+            else if (selectedAccountId === toAccountId) next.toAccount = 'Choose two different accounts';
+        } else {
+            if (!selectedCategoryId) next.category = 'Choose a category';
+            if (!selectedAccountId) next.account = 'Choose an account';
         }
-        if (parsedAmount > 999_999_999) { toast.error('Amount is too large'); return; }
+        setErrors(next);
+        if (Object.keys(next).length > 0) return;
+
         if (transactionType === 'transfer') {
             await handleTransfer(parsedAmount);
             return;
         }
-        if (!selectedCategoryId) { toast.error('Please select a category'); return; }
-        if (!selectedAccountId) { toast.error('Please select a payment method'); return; }
+        // Narrowing only: both were checked above.
+        if (!selectedCategoryId || !selectedAccountId) return;
 
         if (transactionType === 'expense') {
             try {
                 const account = (await getAccountsWithBalance()).find(acc => acc.id === selectedAccountId);
                 const check = checkSpendable(account, parsedAmount);
                 if (!check.ok) {
-                    toast.error(`Not enough in ${account?.name ?? 'this account'}. Available: ${UserService.formatCurrency(check.available, profile.currency)}`);
+                    setErrors({ balance: notEnoughMessage(account?.name, check.available) });
                     return;
                 }
             } catch (err) {
@@ -189,12 +216,12 @@ export function AddTransactionModal({ visible, onClose, onSuccess, initialType =
     };
 
     async function handleTransfer(parsedAmount: number) {
-        if (!selectedAccountId || !toAccountId) { toast.error('Choose both accounts'); return; }
-        if (selectedAccountId === toAccountId) { toast.error('Choose two different accounts'); return; }
+        // Narrowing only: handleSubmit has already flagged missing or equal accounts.
+        if (!selectedAccountId || !toAccountId || selectedAccountId === toAccountId) return;
         const from = (await getAccountsWithBalance()).find(acc => acc.id === selectedAccountId);
         const check = checkSpendable(from, parsedAmount);
         if (!check.ok) {
-            toast.error(`Not enough in ${from?.name ?? 'this account'}. Available: ${UserService.formatCurrency(check.available, profile.currency)}`);
+            setErrors({ balance: notEnoughMessage(from?.name, check.available) });
             return;
         }
         setIsSubmitting(true);
@@ -233,7 +260,7 @@ export function AddTransactionModal({ visible, onClose, onSuccess, initialType =
         >
             <SheetHeader kicker="New transaction" title={transactionType === 'transfer' ? 'Move money' : isIncome ? 'Money in' : 'Money out'} onClose={handleClose} />
 
-            <FormScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}>
+            <FormScrollView errorCount={Object.values(errors).filter(Boolean).length} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}>
                 <TransactionFormFields
                     ref={amountInputRef}
                     transactionType={transactionType}
@@ -241,6 +268,8 @@ export function AddTransactionModal({ visible, onClose, onSuccess, initialType =
                         setTransactionType(t);
                         setSelectedCategoryId(null);
                         setIsRecurring(false);
+                        // The fields on screen change with the type; keep only the amount's message.
+                        setErrors(prev => (prev.amount ? { amount: prev.amount } : {}));
                         if (t === 'transfer' && !toAccountId) {
                             setToAccountId(accounts.find(a => a.id !== selectedAccountId)?.id ?? null);
                         }
@@ -249,11 +278,11 @@ export function AddTransactionModal({ visible, onClose, onSuccess, initialType =
                     toAccount={toAccount}
                     onToAccountPress={() => { setPickerTarget('to'); setShowAccountPicker(true); }}
                     amount={amount}
-                    onAmountChange={setAmount}
+                    onAmountChange={v => { setAmount(v); clearErrors('amount', 'balance'); }}
                     currencySymbol={currencySymbol}
                     categories={filteredCategories}
                     selectedCategoryId={selectedCategoryId}
-                    onCategorySelect={setSelectedCategoryId}
+                    onCategorySelect={id => { setSelectedCategoryId(id); clearErrors('category'); }}
                     selectedAccount={selectedAccount}
                     onAccountPress={() => { setPickerTarget('from'); setShowAccountPicker(true); }}
                     displayDate={displayDate}
@@ -265,9 +294,10 @@ export function AddTransactionModal({ visible, onClose, onSuccess, initialType =
                     recurringFrequency={recurringFrequency}
                     onFrequencyChange={setRecurringFrequency}
                     duplicateWarning={duplicateWarning}
+                    errors={{ ...errors, amount: errors.amount ?? errors.balance }}
                 />
 
-                <AppButton label={transactionType === 'transfer' ? 'Save Transfer' : 'Save Transaction'} onPress={handleSubmit} loading={isSubmitting} disabled={isSubmitting} />
+                <AppButton label={transactionType === 'transfer' ? 'Save transfer' : 'Save transaction'} onPress={handleSubmit} loading={isSubmitting} disabled={isSubmitting} />
             </FormScrollView>
         </BottomSheet>
 
@@ -277,7 +307,14 @@ export function AddTransactionModal({ visible, onClose, onSuccess, initialType =
             accounts={accounts}
             selectedAccountId={pickerTarget === 'to' ? toAccountId : selectedAccountId}
             onSelect={(id) => {
-                if (pickerTarget === 'to') setToAccountId(id); else setSelectedAccountId(id);
+                if (pickerTarget === 'to') {
+                    setToAccountId(id);
+                    clearErrors('toAccount');
+                } else {
+                    setSelectedAccountId(id);
+                    // A different account may also fix "Not enough in …" and "two different accounts".
+                    clearErrors('account', 'balance', 'toAccount');
+                }
                 setShowAccountPicker(false);
             }}
             onClose={() => setShowAccountPicker(false)}

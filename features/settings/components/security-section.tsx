@@ -1,4 +1,5 @@
 import React from 'react';
+import { Platform } from 'react-native';
 
 import { SettingsGroup } from './settings-group';
 import { SettingsItem } from './settings-item';
@@ -19,6 +20,22 @@ export function SecuritySection({
     onPinPress,
     onBioToggle,
 }: SecuritySectionProps) {
+    // A browser has no keychain: a PIN kept in browser storage can be read or
+    // cleared by anyone at the computer, so the web build doesn't offer a lock.
+    if (Platform.OS === 'web') {
+        return (
+            <SettingsGroup title="Security">
+                <SettingsItem
+                    icon="lock-closed-outline"
+                    title="No app lock in the browser"
+                    subtitle="Use the iPhone or Android app to protect Folio with a PIN or biometrics."
+                    showChevron={false}
+                    noBorder
+                />
+            </SettingsGroup>
+        );
+    }
+
     return (
         <SettingsGroup title="Security">
             <SettingsItem

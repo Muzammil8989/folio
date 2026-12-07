@@ -33,6 +33,9 @@ const semantic = (t) => ({
 
 module.exports = {
   content: ["./app/**/*.{js,jsx,ts,tsx}", "./components/**/*.{js,jsx,ts,tsx}", "./features/**/*.{js,jsx,ts,tsx}"],
+  // "class" lets the in-app theme setting override the system scheme on web
+  // (NativeWind refuses setColorScheme otherwise and the app crashes at launch).
+  darkMode: "class",
   presets: [require("nativewind/preset")],
   theme: {
     extend: {

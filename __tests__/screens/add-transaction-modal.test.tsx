@@ -31,7 +31,7 @@ async function fillAndSave(amount: string, categoryName: string) {
   fireEvent.changeText(await screen.findByPlaceholderText('0.00'), amount);
   fireEvent.press(screen.getByText(categoryName));
   await act(async () => {
-    fireEvent.press(screen.getByText('Save Transaction'));
+    fireEvent.press(screen.getByText('Save transaction'));
   });
 }
 
@@ -70,8 +70,31 @@ describe('Add transaction modal', () => {
     const expenseCat = (await q.getCategories('expense'))[0];
     await renderWithProviders(<AddTransactionModal visible onClose={jest.fn()} onSuccess={jest.fn()} />);
     await fillAndSave('50', expenseCat.name);
-    expect(toast.error).toHaveBeenCalled();
+    // Shown inline under the amount, with what is available, instead of a passing toast.
+    expect(await screen.findByText(/^Not enough in .+\. Available: /)).toBeTruthy();
+    expect(toast.error).not.toHaveBeenCalled();
     expect(rows()).toEqual([]);
+
+    // Editing the amount clears the message.
+    fireEvent.changeText(screen.getByPlaceholderText('0.00'), '5');
+    expect(screen.queryByText(/^Not enough in /)).toBeNull();
+  });
+
+  it('flags a missing amount and category under their fields and saves nothing', async () => {
+    const expenseCat = (await q.getCategories('expense'))[0];
+    await renderWithProviders(<AddTransactionModal visible onClose={jest.fn()} onSuccess={jest.fn()} />);
+    await screen.findByPlaceholderText('0.00');
+    await act(async () => {
+      fireEvent.press(screen.getByText('Save transaction'));
+    });
+    expect(screen.getByText('Enter a valid amount')).toBeTruthy();
+    expect(screen.getByText('Choose a category')).toBeTruthy();
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(rows()).toEqual([]);
+
+    fireEvent.press(screen.getByText(expenseCat.name));
+    expect(screen.queryByText('Choose a category')).toBeNull();
+    expect(screen.getByText('Enter a valid amount')).toBeTruthy();
   });
 
   it('explains what is missing instead of loading forever when there are no payment methods', async () => {

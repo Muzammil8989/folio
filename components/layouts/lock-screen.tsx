@@ -38,7 +38,7 @@ import { shadows } from '@/theme/shadows';
 import { useFactoryReset } from '@/features/auth/hooks/use-factory-reset';
 import { logger } from '@/lib/logger';
 import { SecurityService } from '@/features/auth/services/security-service';
-import { IconSymbol, ThemedText } from '@/components/common';
+import { AppButton, IconSymbol, ThemedText } from '@/components/common';
 
 // M3 primary at 12% — pressed State Layer color (all platforms)
 const STATE_LAYER_COLOR = 'rgba(13,92,99,0.12)';
@@ -144,7 +144,8 @@ export function LockScreen() {
     const [isProcessing, setIsProcessing] = useState(false);
     const [hasPinSet, setHasPinSet] = useState(true);
     const [bioPref, setBioPref] = useState(false);
-    const { unlock } = useAuth();
+    const { unlock, securityCheckFailed, recheckSecurity } = useAuth();
+    const [retrying, setRetrying] = useState(false);
     const { profile } = useUser();
     const factoryReset = useFactoryReset();
     const colors = useThemeColors();
@@ -281,12 +282,28 @@ export function LockScreen() {
                         Welcome back{firstName ? `, ${firstName}` : ''}
                     </ThemedText>
                     <ThemedText className="mb-12 text-base text-textMuted dark:text-dark-textMuted">
-                        {hasPinSet ? 'Enter your PIN to continue' : 'Use biometrics to continue'}
+                        {securityCheckFailed
+                            ? 'Folio couldn\x27t read its security settings, so it stayed locked.'
+                            : hasPinSet ? 'Enter your PIN to continue' : 'Use biometrics to continue'}
                     </ThemedText>
                 </Animated.View>
 
-                {/* ── Biometric-only mode ────────────────────────────────── */}
-                {!hasPinSet ? (
+                {/* ── Security settings unreadable: stay locked, offer a way in ── */}
+                {securityCheckFailed ? (
+                    <View style={{ alignSelf: 'stretch', gap: 12, marginBottom: 32 }}>
+                        <AppButton
+                            label="Try again"
+                            icon="refresh"
+                            loading={retrying}
+                            onPress={async () => {
+                                setRetrying(true);
+                                try { await recheckSecurity(); } finally { setRetrying(false); }
+                            }}
+                        />
+                        {/* The PIN can't be read, so the device owner proves themselves instead. */}
+                        <AppButton label="Unlock with device passcode or biometrics" variant="secondary" onPress={handleBio} />
+                    </View>
+                ) : !hasPinSet ? (
                     <Animated.View entering={FadeInDown.delay(200).duration(500)} style={{ alignItems: 'center', marginBottom: 40 }}>
                         <Pressable
                             onPress={handleBio}

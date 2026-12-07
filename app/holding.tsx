@@ -23,6 +23,7 @@ import {
     formatPct,
     formatPrice,
     formatQuantity,
+    directionGlyph,
     formatSigned,
     priceHistory,
     priceTerm,
@@ -169,7 +170,7 @@ export default function HoldingScreen() {
                         {fmt(summary.marketValue)}
                     </ThemedText>
                     <ThemedText type="figure" className="text-sm" style={{ color: tone(summary.totalReturn) ?? colors.textMuted }}>
-                        {summary.totalReturn >= 0 ? '▲' : '▼'} {formatSigned(summary.totalReturn, fmt)} ({formatPct(summary.totalReturnPct)})
+                        {directionGlyph(summary.totalReturn)} {formatSigned(summary.totalReturn, fmt)} ({formatPct(summary.totalReturnPct)})
                         <ThemedText type="caption"> total return</ThemedText>
                     </ThemedText>
                     <ThemedText type="caption" className="mt-0.5">Total return = {FIGURE_DEFINITIONS.totalReturn.toLowerCase()}</ThemedText>
@@ -287,7 +288,7 @@ export default function HoldingScreen() {
                                     accessibilityRole="button"
                                     accessibilityLabel={`${line.title}, ${formatShortDay(t.date)}, ${line.amount}. Edit`}
                                     className={`flex-row items-center py-3 ${i < newestFirst.length - 1 ? 'border-b border-divider dark:border-dark-divider' : ''}`}
-                                    style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+                                    style={({ pressed }) => (pressed ? { backgroundColor: colors.backgroundAlt } : undefined)}
                                 >
                                     <Ionicons
                                         name={TRADE_ICONS[t.type]}

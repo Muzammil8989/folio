@@ -1,6 +1,7 @@
 import * as LocalAuthentication from 'expo-local-authentication';
-import * as SecureStore from 'expo-secure-store';
+import * as SecureStore from '@/lib/secure-storage';
 import { logger } from '@/lib/logger';
+import { Platform } from 'react-native';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const sha256 = require('js-sha256').sha256 as (input: string) => string;
@@ -114,6 +115,7 @@ export const SecurityService = {
     },
 
     async setPin(pin: string) {
+        if (Platform.OS === 'web') throw new Error('App lock is not available on web');
         if (!/^\d{4}$/.test(pin)) throw new Error('PIN must be exactly 4 digits');
         await SecureStore.setItemAsync(PIN_KEY, encodePin(pin));
         await this.resetAttempts();
@@ -160,7 +162,14 @@ export const SecurityService = {
         }
     },
 
-    async isSecurityConfigured(): Promise<boolean> {
+    /**
+     * 'on' (PIN or biometrics set), 'off', or 'unknown' when secure storage
+     * couldn't be read. Callers must treat 'unknown' as locked: reading
+     * failure as "no lock" opened the app without a PIN.
+     */
+    async getSecurityState(): Promise<'on' | 'off' | 'unknown'> {
+        // No app lock on web (see SecuritySection): browser storage can't protect a PIN.
+        if (Platform.OS === 'web') return 'off';
         try {
             // Read both at once: this is on the cold-start path.
             const [pin, bioPref] = await Promise.all([
@@ -168,11 +177,16 @@ export const SecurityService = {
                 SecureStore.getItemAsync(BIO_ENABLED_KEY),
             ]);
             // biometric-only counts as configured even without a PIN
-            return !!pin || bioPref === 'true';
+            return !!pin || bioPref === 'true' ? 'on' : 'off';
         } catch (error) {
             logger.error('Failed to check security config', error);
-            return false;
+            return 'unknown';
         }
+    },
+
+    /** Fails closed: true unless storage positively says no lock is set. */
+    async isSecurityConfigured(): Promise<boolean> {
+        return (await this.getSecurityState()) !== 'off';
     },
 
     async hasPinConfigured(): Promise<boolean> {

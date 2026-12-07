@@ -1,18 +1,38 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { UserService } from '@/features/user/services/user-service';
 import * as FileSystem from 'expo-file-system/legacy';
-import * as SecureStore from 'expo-secure-store';
+import * as Sharing from 'expo-sharing';
+import * as SecureStore from '@/lib/secure-storage';
 import { getRawDb } from '@/lib/db/db-client';
 import type * as SQLite from 'expo-sqlite';
 import { todayString } from '@/lib/utils/date';
 import { logger } from '@/lib/logger';
 import { NotificationService } from '@/features/notifications/services/notification-service';
 import { Platform } from 'react-native';
+import {
+  BackupPasswordRequiredError,
+  createBackupKey,
+  decryptBackup,
+  decryptWithKey,
+  encryptBackup,
+  fromBase64,
+  isEncryptedBackup,
+  toBase64,
+  type BackupCryptoKey,
+  type EncryptedBackupFile,
+} from './backup-crypto';
+
+/** A backup file as read from disk, before any password is asked for. */
+export type PickedBackup =
+  | { kind: 'plain'; backup: BackupData }
+  | { kind: 'encrypted'; file: EncryptedBackupFile };
 
 const AUTO_BACKUP_KEY = 'folio_auto_backup_enabled';
 const LAST_BACKUP_KEY = 'folio_last_backup_time'; // last SUCCESSFUL backup (manual or auto)
 const LAST_AUTO_ATTEMPT_KEY = 'folio_last_auto_attempt'; // last auto-backup attempt (success or fail) — prevents retry loops
 const BACKUP_DIR_KEY = 'folio_backup_dir_uri';
+/** Derived backup key + KDF params (JSON). Kept in the keychain so auto-backups encrypt without asking. */
+const BACKUP_KEY_KEY = 'folio_backup_encryption_key';
 const BACKUP_INTERVAL_MS = 12 * 60 * 60 * 1000; // 12 hours
 // v2 adds loans, loan payments and household tables; v3 adds calculator
 // history and the portfolio. Older files still restore.
@@ -109,17 +129,121 @@ export function validateBackup(backup: unknown): Record<BackupKey, Row[]> {
       throw new Error(`Invalid backup — transaction #${i + 1} has an invalid type`);
     }
   });
+  // Every other table: a crafted file could otherwise put text or NaN into
+  // loans, budgets or investments and corrupt every total built on them.
+  for (const { key } of BACKUP_TABLES) {
+    const spec = FIELD_RULES[key];
+    out[key].forEach((row, i) => {
+      for (const [col, value] of Object.entries(row)) {
+        if (typeof value === 'string' && value.length > MAX_TEXT_LENGTH) {
+          throw new Error(`Invalid backup — "${key}" record #${i + 1} has an oversized "${col}"`);
+        }
+        if (value !== null && typeof value === 'object') {
+          throw new Error(`Invalid backup — "${key}" record #${i + 1} has a nested value in "${col}"`);
+        }
+      }
+      if (!spec) return;
+      for (const col of spec.money ?? []) {
+        const v = row[col];
+        if (v === undefined || v === null) continue;
+        if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) {
+          throw new Error(`Invalid backup — "${key}" record #${i + 1} has an invalid "${col}"`);
+        }
+      }
+      for (const col of spec.signed ?? []) {
+        const v = row[col];
+        if (v === undefined || v === null) continue;
+        if (typeof v !== 'number' || !Number.isFinite(v)) {
+          throw new Error(`Invalid backup — "${key}" record #${i + 1} has an invalid "${col}"`);
+        }
+      }
+      for (const col of spec.dates ?? []) {
+        const v = row[col];
+        if (v === undefined || v === null) continue;
+        if (typeof v !== 'string' || !DATE.test(v)) {
+          throw new Error(`Invalid backup — "${key}" record #${i + 1} has an invalid "${col}"`);
+        }
+      }
+    });
+  }
   return out;
 }
+
+/** Longest text value accepted in a backup (notes, names). */
+const MAX_TEXT_LENGTH = 10_000;
+
+/** Largest backup file read into memory; far above any real backup. */
+export const MAX_BACKUP_BYTES = 50 * 1024 * 1024;
+
+/**
+ * Column checks per table: `money` must be a finite number ≥ 0, `signed` any
+ * finite number (balances, results), `dates` YYYY-MM-DD. Null/absent is left
+ * to the schema (NOT NULL columns still fail the insert and roll back).
+ */
+const FIELD_RULES: Partial<Record<BackupKey, { money?: string[]; signed?: string[]; dates?: string[] }>> = {
+  accounts: { signed: ['balance'] },
+  recurringExpenses: { money: ['amount'], dates: ['start_date', 'end_date'] },
+  // Budget dates aren't written by the app today; older formats are unknown, so not checked.
+  budgets: { money: ['amount', 'alert_threshold'] },
+  savingsGoals: { money: ['target_amount', 'saved_amount'], dates: ['deadline'] },
+  householdConfig: { money: ['income_amount'], dates: ['period_start_date'] },
+  householdExpenses: { money: ['amount'], dates: ['date'] },
+  householdPeriodsHistory: { money: ['income_amount', 'spent_amount'], signed: ['remaining_amount'], dates: ['start_date', 'end_date'] },
+  loans: { money: ['amount'], dates: ['date', 'due_date'] },
+  loanPayments: { money: ['amount'], dates: ['date'] },
+  calculatorHistory: { signed: ['result'] },
+  investmentHoldings: { money: ['current_price'] },
+  investmentTrades: { money: ['quantity', 'price', 'fees'], signed: ['amount'], dates: ['date'] },
+  investmentPrices: { money: ['price'], dates: ['date'] },
+};
 
 export const BackupService = {
   /** Forget backup settings (folder, schedule, history) — used by factory reset. */
   async clearSettings(): Promise<void> {
     await Promise.all(
-      [AUTO_BACKUP_KEY, LAST_BACKUP_KEY, LAST_AUTO_ATTEMPT_KEY, BACKUP_DIR_KEY].map(k =>
+      [AUTO_BACKUP_KEY, LAST_BACKUP_KEY, LAST_AUTO_ATTEMPT_KEY, BACKUP_DIR_KEY, BACKUP_KEY_KEY].map(k =>
         SecureStore.deleteItemAsync(k).catch(() => {})
       )
     );
+  },
+
+  // ── Backup password ───────────────────────────────────────────────────────
+
+  async getBackupKey(): Promise<BackupCryptoKey | null> {
+    try {
+      const raw = await SecureStore.getItemAsync(BACKUP_KEY_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as { key: string; kdf: BackupCryptoKey['kdf'] };
+      return { key: fromBase64(parsed.key), kdf: parsed.kdf };
+    } catch (e) {
+      logger.error('Could not read the backup key', e);
+      return null;
+    }
+  },
+
+  async isBackupEncrypted(): Promise<boolean> {
+    return (await BackupService.getBackupKey()) !== null;
+  },
+
+  /** Derive and keep a key for this password; every later backup is encrypted with it. */
+  async setBackupPassword(password: string): Promise<void> {
+    await BackupService.storeBackupKey(await createBackupKey(password));
+  },
+
+  async storeBackupKey(key: BackupCryptoKey): Promise<void> {
+    await SecureStore.setItemAsync(BACKUP_KEY_KEY, JSON.stringify({ key: toBase64(key.key), kdf: key.kdf }));
+  },
+
+  /** Later backups are plain JSON again; files already saved stay encrypted. */
+  async clearBackupPassword(): Promise<void> {
+    await SecureStore.deleteItemAsync(BACKUP_KEY_KEY);
+  },
+
+  /** The file contents: encrypted when a backup password is set. */
+  async serializeBackup(backup: BackupData): Promise<string> {
+    const plain = JSON.stringify(backup);
+    const key = await BackupService.getBackupKey();
+    return key ? JSON.stringify(encryptBackup(plain, key)) : plain;
   },
 
   async getAutoBackupEnabled(): Promise<boolean> {
@@ -242,7 +366,7 @@ export const BackupService = {
 
     if (Platform.OS === 'android') {
       const backup = await BackupService.exportAllData();
-      const json = JSON.stringify(backup);
+      const json = await BackupService.serializeBackup(backup);
       const date = todayString();
       const fileName = `folio-backup-${date}.json`;
 
@@ -297,18 +421,29 @@ export const BackupService = {
     } else {
       // iOS: saves to the app Documents folder, visible in Files app → Folio
       const backup = await BackupService.exportAllData();
-      const json = JSON.stringify(backup);
+      const json = await BackupService.serializeBackup(backup);
       const date = todayString();
       const fileName = `folio-backup-${date}.json`;
 
       const filePath = `${FileSystem.documentDirectory}${fileName}`;
       await FileSystem.writeAsStringAsync(filePath, json, { encoding: 'utf8' as const });
       await BackupService.setLastBackupTime(new Date());
-      return { fileName, location: 'Files app → Folio' };
+      // The app's Documents folder isn't shown in the Files app (exposing it
+      // would also expose the database), so a manual backup opens the share
+      // sheet: "Save to Files", AirDrop or email keeps a copy outside the app.
+      if (allowPrompt && Platform.OS === 'ios' && (await Sharing.isAvailableAsync())) {
+        await Sharing.shareAsync(filePath, {
+          mimeType: 'application/json',
+          UTI: 'public.json',
+          dialogTitle: 'Save your Folio backup',
+        });
+      }
+      return { fileName, location: 'Folio on this device (use Save to Files to keep a copy elsewhere)' };
     }
   },
 
-  async pickAndRestoreBackup(): Promise<{ restored: number; message: string; profile?: BackupProfile }> {
+  /** Let the user choose a backup file and read it. Throws "No file selected" on cancel. */
+  async pickBackupFile(): Promise<PickedBackup> {
     const result = await DocumentPicker.getDocumentAsync({
       type: ['application/json', 'text/plain', '*/*'],
       copyToCacheDirectory: true,
@@ -319,18 +454,54 @@ export const BackupService = {
     }
 
     const fileUri = result.assets[0].uri;
+    // Refuse huge files before reading them into memory (a crafted or wrong
+    // file could otherwise exhaust memory and crash the app).
+    const size = result.assets[0].size ?? (await FileSystem.getInfoAsync(fileUri).then(i => (i.exists ? i.size : 0)).catch(() => 0));
+    if (size > MAX_BACKUP_BYTES) {
+      throw new Error('This file is too large to be a Folio backup.');
+    }
     const raw = await FileSystem.readAsStringAsync(fileUri, {
       encoding: 'utf8' as const,
     });
 
-    let backup: BackupData;
+    let parsed: unknown;
     try {
-      backup = JSON.parse(raw);
+      parsed = JSON.parse(raw);
     } catch {
       throw new Error('Invalid backup file — could not parse JSON');
     }
+    return isEncryptedBackup(parsed)
+      ? { kind: 'encrypted', file: parsed }
+      : { kind: 'plain', backup: parsed as BackupData };
+  },
 
-    return BackupService.restoreData(backup);
+  /**
+   * The backup data inside a picked file. An encrypted file opens with the
+   * password given, or with this phone's own backup key when the file was
+   * made with it; otherwise BackupPasswordRequiredError asks the UI for one.
+   */
+  async openPickedBackup(picked: PickedBackup, password?: string): Promise<BackupData> {
+    if (picked.kind === 'plain') return picked.backup;
+    let json: string;
+    if (password !== undefined) {
+      const { json: opened, key } = await decryptBackup(picked.file, password);
+      json = opened;
+      // No password set here yet (e.g. a new phone): keep using this one so
+      // backups made after the restore stay encrypted.
+      if (!(await BackupService.getBackupKey())) await BackupService.storeBackupKey(key);
+    } else {
+      const stored = await BackupService.getBackupKey();
+      const sameKey = stored
+        && stored.kdf.salt === picked.file.kdf.salt
+        && stored.kdf.iterations === picked.file.kdf.iterations;
+      if (!stored || !sameKey) throw new BackupPasswordRequiredError();
+      json = decryptWithKey(picked.file, stored.key);
+    }
+    try {
+      return JSON.parse(json) as BackupData;
+    } catch {
+      throw new Error('Invalid backup file — could not parse JSON');
+    }
   },
 
   /**

@@ -1,7 +1,7 @@
 import { parseAmount } from '@/lib/utils/currency';
 import { AppButton, BottomSheet, BottomSheetRef, CalendarPicker, FormScrollView, SheetHeader, toLocalDateStr } from '@/components/common';
 import { AccountPicker } from './account-picker';
-import { TransactionFormFields } from './transaction-form-fields';
+import { TransactionFormFields, type TransactionFormErrors } from './transaction-form-fields';
 import { FormPrerequisitesModal } from './form-prerequisites-modal';
 import { useUser } from '@/features/user/context/user-context';
 import { useAccounts } from '@/features/accounts/hooks/use-accounts';
@@ -16,6 +16,9 @@ import { POPULAR_CURRENCIES, UserService } from '@/features/user/services/user-s
 import React, { useEffect, useRef, useState } from 'react';
 import { Keyboard, TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+/** `balance` (not enough money) is shown under the amount, but also clears when the account changes. */
+type FormErrors = TransactionFormErrors & { balance?: string };
 
 interface EditTransactionModalProps {
     visible: boolean;
@@ -42,6 +45,7 @@ export function EditTransactionModal({ visible, transaction, onClose, onSuccess 
     const [isRecurring, setIsRecurring] = useState(false);
     const [recurringFrequency, setRecurringFrequency] = useState<'daily' | 'weekly' | 'monthly' | 'yearly'>('monthly');
     const [duplicateWarning, setDuplicateWarning] = useState<string | null>(null);
+    const [errors, setErrors] = useState<FormErrors>({});
     const sheetRef = useRef<BottomSheetRef>(null);
     const amountInputRef = useRef<TextInput>(null);
 
@@ -59,6 +63,7 @@ export function EditTransactionModal({ visible, transaction, onClose, onSuccess 
             setIsRecurring(false);
             setRecurringFrequency('monthly');
             setDuplicateWarning(null);
+            setErrors({});
             refreshCategories();
         }
     }, [visible, transaction, refreshCategories]);
@@ -83,8 +88,16 @@ export function EditTransactionModal({ visible, transaction, onClose, onSuccess 
 
     const handleClose = () => {
         Keyboard.dismiss();
-        sheetRef.current?.dismiss(onClose);
+        sheetRef.current?.dismiss(() => { setErrors({}); onClose(); });
     };
+
+    const clearErrors = (...keys: (keyof FormErrors)[]) =>
+        setErrors(prev => {
+            if (!keys.some(k => prev[k])) return prev;
+            const next = { ...prev };
+            keys.forEach(k => delete next[k]);
+            return next;
+        });
 
     if (!transaction) return null;
 
@@ -102,10 +115,14 @@ export function EditTransactionModal({ visible, transaction, onClose, onSuccess 
 
     const handleSave = async () => {
         const parsedAmount = parseAmount(amount);
-        if (!amount || isNaN(parsedAmount) || parsedAmount <= 0) { toast.error('Please enter a valid amount'); return; }
-        if (parsedAmount > 999_999_999) { toast.error('Amount is too large'); return; }
-        if (!selectedCategoryId) { toast.error('Please select a category'); return; }
-        if (!selectedAccountId) { toast.error('Please select a payment method'); return; }
+        const next: FormErrors = {};
+        if (!amount || isNaN(parsedAmount) || parsedAmount <= 0) next.amount = 'Enter a valid amount';
+        else if (parsedAmount > 999_999_999) next.amount = 'Amount is too large';
+        if (!selectedCategoryId) next.category = 'Choose a category';
+        if (!selectedAccountId) next.account = 'Choose an account';
+        setErrors(next);
+        // The second half only narrows the types: both were checked above.
+        if (Object.keys(next).length > 0 || !selectedCategoryId || !selectedAccountId) return;
 
         if (transactionType === 'expense') {
             try {
@@ -117,7 +134,7 @@ export function EditTransactionModal({ visible, transaction, onClose, onSuccess 
                     : 0;
                 const check = checkSpendable(account && { ...account, balance: account.balance + original }, parsedAmount);
                 if (!check.ok) {
-                    toast.error(`Not enough in ${account?.name ?? 'this account'}. Available: ${UserService.formatCurrency(check.available, profile.currency)}`);
+                    setErrors({ balance: `Not enough in ${account?.name ?? 'this account'}. Available: ${UserService.formatCurrency(check.available, profile.currency)}` });
                     return;
                 }
             } catch (err) {
@@ -193,17 +210,24 @@ export function EditTransactionModal({ visible, transaction, onClose, onSuccess 
             >
                 <SheetHeader kicker="Edit transaction" title={isIncome ? 'Money in' : 'Money out'} onClose={handleClose} />
 
-                <FormScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}>
+                <FormScrollView errorCount={Object.values(errors).filter(Boolean).length} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}>
                 <TransactionFormFields
                     ref={amountInputRef}
                     transactionType={transactionType}
-                    onTypeChange={t => { if (t === 'transfer') return; setTransactionType(t); setSelectedCategoryId(null); setIsRecurring(false); }}
+                    onTypeChange={t => {
+                        if (t === 'transfer') return;
+                        setTransactionType(t);
+                        setSelectedCategoryId(null);
+                        setIsRecurring(false);
+                        // The category list changes with the type; keep only the amount's message.
+                        setErrors(prev => (prev.amount ? { amount: prev.amount } : {}));
+                    }}
                     amount={amount}
-                    onAmountChange={setAmount}
+                    onAmountChange={v => { setAmount(v); clearErrors('amount', 'balance'); }}
                     currencySymbol={currencySymbol}
                     categories={filteredCategories}
                     selectedCategoryId={selectedCategoryId}
-                    onCategorySelect={setSelectedCategoryId}
+                    onCategorySelect={id => { setSelectedCategoryId(id); clearErrors('category'); }}
                     selectedAccount={selectedAccount}
                     onAccountPress={() => setShowAccountPicker(true)}
                     displayDate={displayDate}
@@ -216,6 +240,7 @@ export function EditTransactionModal({ visible, transaction, onClose, onSuccess 
                     onFrequencyChange={setRecurringFrequency}
                     duplicateWarning={duplicateWarning}
                     hideRepeat={!!transaction.recurringId}
+                    errors={{ ...errors, amount: errors.amount ?? errors.balance }}
                 />
 
                 <AppButton label="Save changes" onPress={handleSave} loading={isSubmitting} disabled={isSubmitting} />
@@ -229,7 +254,7 @@ export function EditTransactionModal({ visible, transaction, onClose, onSuccess 
                 visible={showAccountPicker}
                 accounts={accounts}
                 selectedAccountId={selectedAccountId}
-                onSelect={(id) => { setSelectedAccountId(id); setShowAccountPicker(false); }}
+                onSelect={(id) => { setSelectedAccountId(id); clearErrors('account', 'balance'); setShowAccountPicker(false); }}
                 onClose={() => setShowAccountPicker(false)}
             />
         </>

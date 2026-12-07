@@ -11,7 +11,7 @@
  *   tools         Bills, Household, Loans, Accounts, Categories, Export
  */
 
-import { EmptyState, IconSymbol, ProgressRing, Section, Skeleton, StatFigure, ThemedText } from '@/components/common';
+import { EmptyState, ProgressBar, ProgressRing, Section, Skeleton, StatFigure, ThemedText } from '@/components/common';
 import { useAccounts } from '@/features/accounts/hooks/use-accounts';
 import { BudgetCard } from '@/features/budgets/components/budget-card';
 import { useBudgets, type BudgetWithSpend } from '@/features/budgets/hooks/use-budgets';
@@ -21,10 +21,11 @@ import { usePortfolio } from '@/features/investments/hooks/use-portfolio';
 import { formatPct, portfolioSeries } from '@/features/investments/utils';
 import { ToolsGrid } from '@/features/overview/components/tools-grid';
 import { TransactionItem } from '@/features/overview/components/transaction-item';
+import { TransactionActions } from '@/features/transactions/components/transaction-actions';
 import { CashflowBars } from '@/features/reports/components/cashflow-bars';
 import { useChartWidth } from '@/features/reports/utils';
 import { useSavingsGoals } from '@/features/savings/hooks/use-savings-goals';
-import { useTransactions } from '@/features/transactions/hooks/use-transactions';
+import { useTransactions, type Transaction } from '@/features/transactions/hooks/use-transactions';
 import { useUser } from '@/features/user/context/user-context';
 import { UserService } from '@/features/user/services/user-service';
 import { useThemeColors } from '@/hooks/use-theme-colors';
@@ -98,6 +99,7 @@ export default function OverviewScreen() {
     const [monthly, setMonthly] = useState<MonthlyTotals[]>([]);
     const [totals, setTotals] = useState<MonthOverMonthTotals | null>(null);
     const [isRefreshing, setIsRefreshing] = useState(false);
+    const [actionTx, setActionTx] = useState<Transaction | null>(null);
 
     const loading = txLoading || goalsLoading;
     const showSkeleton = loading && recent.length === 0;
@@ -188,7 +190,7 @@ export default function OverviewScreen() {
                 style={{ flex: 1 }}
                 contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}
                 showsVerticalScrollIndicator={false}
-                // The name + balance band (child 1) pins to the top while scrolling.
+                // The balance band (child 1) pins to the top while scrolling.
                 stickyHeaderIndices={[1]}
                 refreshControl={
                     <RefreshControl
@@ -200,77 +202,68 @@ export default function OverviewScreen() {
                 }
             >
                 {/* 0 ── Masthead (scrolls away) ─────────────────────────── */}
-                <View className="px-5 pt-4 pb-4 flex-row items-start">
-                    <View className="flex-1 mr-3">
-                        <ThemedText type="kicker" className="mb-1.5">
+                <View className="px-5 pt-3 pb-4">
+                    <View className="flex-row items-center justify-between mb-2">
+                        <ThemedText type="kicker" className="flex-1 mr-3" numberOfLines={1}>
                             {now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}
                         </ThemedText>
-                        <ThemedText type="display" numberOfLines={1} adjustsFontSizeToFit accessibilityRole="header">
-                            {greeting(new Date())}
-                        </ThemedText>
-                    </View>
-                    {/* Clearly labelled way into Settings (the avatar below also opens it). */}
-                    <Pressable
-                        onPress={() => router.push('/settings' as Href)}
-                        accessibilityRole="button"
-                        accessibilityLabel="Settings"
-                        accessibilityHint="Profile, currency, security, backup and more"
-                        className="flex-row items-center h-11 pl-3 pr-4 rounded-full border border-borderStrong dark:border-dark-borderStrong"
-                        style={({ pressed }) => ({ backgroundColor: pressed ? colors.backgroundAlt : colors.surface })}
-                    >
-                        <Ionicons name="settings-outline" size={18} color={colors.textPrimary} />
-                        <ThemedText type="label" className="ml-1.5">Settings</ThemedText>
-                    </Pressable>
-                </View>
-
-                {/* 1 ── Sticky band: name + balance ─────────────────────── */}
-                <View
-                    className="px-5 pt-3 pb-3 bg-background dark:bg-dark-background border-t-2 border-b border-t-textPrimary dark:border-t-dark-textPrimary border-b-divider dark:border-b-dark-divider"
-                >
-                    <View className="flex-row items-center">
+                        {/* Clearly labelled way into Settings, carrying the profile photo. */}
                         <Pressable
                             onPress={() => router.push('/settings' as Href)}
                             accessibilityRole="button"
-                            accessibilityLabel="Profile and settings"
-                            className="w-11 h-11 rounded-full items-center justify-center overflow-hidden border border-divider dark:border-dark-divider mr-3"
-                            style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1, backgroundColor: colors.surface })}
+                            accessibilityLabel="Settings"
+                            accessibilityHint="Profile, currency, security, backup and more"
+                            className="flex-row items-center h-11 pl-1.5 pr-4 rounded-full border border-borderStrong dark:border-dark-borderStrong"
+                            style={({ pressed }) => ({ backgroundColor: pressed ? colors.backgroundAlt : colors.surface })}
                         >
-                            {profile.avatar ? (
-                                <Image source={{ uri: profile.avatar }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
-                            ) : (
-                                <IconSymbol name="person.fill" color={colors.textSecondary} size={20} />
-                            )}
+                            <View className="w-8 h-8 rounded-full items-center justify-center overflow-hidden bg-backgroundAlt dark:bg-dark-surfaceAlt">
+                                {profile.avatar ? (
+                                    <Image source={{ uri: profile.avatar }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+                                ) : (
+                                    <Ionicons name="settings-outline" size={17} color={colors.textPrimary} />
+                                )}
+                            </View>
+                            <ThemedText type="label" className="ml-2">Settings</ThemedText>
                         </Pressable>
-                        <View className="flex-1 mr-3">
-                            <ThemedText type="headline" className="text-[20px] leading-7" numberOfLines={1}>
-                                {firstName || profile.name || 'Welcome'}
-                            </ThemedText>
-                            {(stats.income > 0 || stats.expense > 0) ? (
-                                <ThemedText type="caption" numberOfLines={1} style={{ fontVariant: ['tabular-nums'] }}>
-                                    <ThemedText type="caption" style={{ color: stats.net >= 0 ? colors.income : colors.expense, fontVariant: ['tabular-nums'] }}>
-                                        {stats.net >= 0 ? '+' : '−'}{UserService.formatCurrency(Math.abs(stats.net), currency)}
-                                    </ThemedText>
-                                    {' '}this month
-                                </ThemedText>
-                            ) : (
-                                <ThemedText type="caption" numberOfLines={1}>Your money, clearly kept</ThemedText>
-                            )}
-                        </View>
-                        <View
-                            className="items-end"
-                            accessible
-                            accessibilityLabel={showSkeleton ? 'Current Balance: loading' : `Current Balance: ${UserService.formatCurrency(stats.balance, currency)}`}
-                        >
-                            <ThemedText type="kicker" className="mb-0.5">Balance</ThemedText>
-                            {showSkeleton ? (
-                                <Skeleton width={110} height={26} borderRadius={4} />
-                            ) : (
-                                <ThemedText type="figure" className="text-[24px] leading-8" numberOfLines={1} adjustsFontSizeToFit style={{ maxWidth: 190 }}>
-                                    {UserService.formatCurrency(stats.balance, currency)}
-                                </ThemedText>
-                            )}
-                        </View>
                     </View>
+                    <ThemedText type="headline" className="text-[28px] leading-[34px]" numberOfLines={2} accessibilityRole="header">
+                        {greeting(new Date())}{firstName ? `, ${firstName}` : ''}
+                    </ThemedText>
+                </View>
+
+                {/* 1 ── Sticky band: the balance is the headline figure ──── */}
+                <View
+                    className="px-5 pt-3 pb-3.5 bg-background dark:bg-dark-background border-t-2 border-b border-t-textPrimary dark:border-t-dark-textPrimary border-b-divider dark:border-b-dark-divider"
+                >
+                    <View
+                        accessible
+                        accessibilityLabel={showSkeleton ? 'Current Balance: loading' : `Current Balance: ${UserService.formatCurrency(stats.balance, currency)}`}
+                    >
+                        <ThemedText type="kicker" className="mb-1">Total balance</ThemedText>
+                        {showSkeleton ? (
+                            <Skeleton width={180} height={38} borderRadius={4} />
+                        ) : (
+                            <ThemedText
+                                type="figureLg"
+                                className="text-[34px] leading-[40px]"
+                                style={stats.balance < 0 ? { color: colors.expense } : undefined}
+                                numberOfLines={1}
+                                adjustsFontSizeToFit
+                            >
+                                {UserService.formatCurrency(stats.balance, currency)}
+                            </ThemedText>
+                        )}
+                    </View>
+                    {(stats.income > 0 || stats.expense > 0) ? (
+                        <ThemedText type="caption" className="mt-0.5" numberOfLines={1}>
+                            <ThemedText type="figure" className="text-xs" style={{ color: stats.net >= 0 ? colors.income : colors.expense }}>
+                                {stats.net >= 0 ? '+' : '−'}{UserService.formatCurrency(Math.abs(stats.net), currency)}
+                            </ThemedText>
+                            {' '}net this month, across all accounts
+                        </ThemedText>
+                    ) : (
+                        <ThemedText type="caption" className="mt-0.5" numberOfLines={1}>Across all your accounts</ThemedText>
+                    )}
                 </View>
 
                 {/* 2 ── Content ─────────────────────────────────────────── */}
@@ -306,12 +299,12 @@ export default function OverviewScreen() {
                             </View>
                             {stats.income > 0 && (
                                 <View className="mt-4">
-                                    <View className="h-1 rounded-full bg-backgroundAlt dark:bg-dark-surfaceAlt overflow-hidden">
-                                        <View
-                                            className="h-full rounded-full"
-                                            style={{ width: `${spentShare}%`, backgroundColor: stats.expense > stats.income ? colors.expense : colors.primary }}
-                                        />
-                                    </View>
+                                    <ProgressBar
+                                        percent={spentShare}
+                                        height={4}
+                                        color={stats.expense > stats.income ? colors.expense : colors.primary}
+                                        accessibilityLabel="Share of this month's income spent"
+                                    />
                                     <ThemedText type="caption" className="mt-1.5">
                                         {stats.expense > stats.income
                                             ? `You've spent ${UserService.formatCurrency(stats.expense - stats.income, currency)} more than came in.`
@@ -399,7 +392,7 @@ export default function OverviewScreen() {
                                 />
                             ) : (
                                 recent.map((tx, i) => (
-                                    <TransactionItem key={tx.id} tx={tx} currency={currency} ruled={i < recent.length - 1} />
+                                    <TransactionItem key={tx.id} tx={tx} currency={currency} ruled={i < recent.length - 1} onPress={() => setActionTx(tx)} />
                                 ))
                             )}
                         </Section>
@@ -412,6 +405,9 @@ export default function OverviewScreen() {
                 )}
                 </View>
             </ScrollView>
+
+            {/* Tapping a recent transaction opens the same details / edit / delete flow as Activity. */}
+            <TransactionActions transaction={actionTx} onDismiss={() => setActionTx(null)} />
         </View>
     );
 }

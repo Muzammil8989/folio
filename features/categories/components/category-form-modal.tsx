@@ -1,20 +1,23 @@
-import { AppButton, AppModal, FormScrollView, ThemedText } from '@/components/common';
-import { MAX_CONTENT_WIDTH } from '@/hooks/use-content-width';
+import {
+    AppButton,
+    BottomSheet,
+    FormScrollView,
+    SegmentedControl,
+    SheetHeader,
+    TextField,
+    ThemedText,
+    type BottomSheetRef,
+    type SegmentOption,
+} from '@/components/common';
+import { Pressable } from '@/components/common/pressable';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { Category, createCategory, updateCategory } from '@/lib/db/queries';
 import { logger } from '@/lib/logger';
 import { toast } from '@/lib/toast';
 import tokens from '@/theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
-import React, { useState } from 'react';
-import {
-    Pressable,
-    TextInput,
-    View,
-} from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import React, { useRef, useState } from 'react';
+import { Keyboard, View } from 'react-native';
 
 const CATEGORY_COLORS: string[] = tokens.swatches;
 
@@ -34,6 +37,11 @@ const INCOME_ICONS = [
 
 type CategoryType = 'income' | 'expense';
 
+const TYPE_SEGMENTS: readonly SegmentOption<CategoryType>[] = [
+    { key: 'expense', label: 'Expense' },
+    { key: 'income', label: 'Income' },
+];
+
 interface CategoryFormModalProps {
     visible: boolean;
     /** Category being edited, or null when adding a new one. */
@@ -50,8 +58,8 @@ interface CategoryFormModalProps {
  * it (via `key`) each time it opens, so the initial state below is the reset.
  */
 export function CategoryFormModal({ visible, editingCategory, defaultType, onClose, onSaved }: CategoryFormModalProps) {
-    const insets = useSafeAreaInsets();
     const colors = useThemeColors();
+    const sheetRef = useRef<BottomSheetRef>(null);
 
     const [name, setName] = useState(editingCategory?.name ?? '');
     const [type, setType] = useState<CategoryType>(editingCategory?.type ?? defaultType);
@@ -60,11 +68,22 @@ export function CategoryFormModal({ visible, editingCategory, defaultType, onClo
         const t = editingCategory?.type ?? defaultType;
         return editingCategory?.icon || (t === 'income' ? 'wallet' : 'fast-food');
     });
+    const [nameError, setNameError] = useState<string | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
+
+    const close = () => {
+        Keyboard.dismiss();
+        sheetRef.current?.dismiss(onClose);
+    };
+
+    const changeType = (t: CategoryType) => {
+        setType(t);
+        setSelectedIcon(t === 'income' ? 'wallet' : 'fast-food');
+    };
 
     const handleSave = async () => {
         if (!name.trim()) {
-            toast.error('Please enter a category name');
+            setNameError('Enter a category name');
             return;
         }
 
@@ -87,11 +106,13 @@ export function CategoryFormModal({ visible, editingCategory, defaultType, onClo
                 });
                 toast.success('Category added');
             }
-            onSaved();
+            Keyboard.dismiss();
+            sheetRef.current?.dismiss(onSaved);
         } catch (error: any) {
             logger.error('Error saving category:', error);
             if (error.message?.includes('UNIQUE constraint failed')) {
-                toast.error('A category with this name already exists');
+                // A duplicate name is the user's to fix, so say it on the field.
+                setNameError('A category with this name already exists');
             } else {
                 toast.error(error.message || 'Failed to save category');
             }
@@ -103,150 +124,89 @@ export function CategoryFormModal({ visible, editingCategory, defaultType, onClo
     const iconList = type === 'income' ? INCOME_ICONS : EXPENSE_ICONS;
 
     return (
-        <AppModal
-            visible={visible}
-            animationType="slide"
-            transparent={true}
-            onRequestClose={onClose}
-        >
-            <KeyboardAvoidingView
-                behavior="padding"
-                style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.5)' }}
+        <BottomSheet ref={sheetRef} visible={visible} onClose={onClose}>
+            <SheetHeader title={editingCategory ? 'Edit category' : 'Add category'} onClose={close} />
+
+            <FormScrollView
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={{ paddingBottom: 24 }}
             >
-                <Animated.View
-                    entering={FadeInDown.duration(350)}
-                    className="bg-surface dark:bg-dark-surface rounded-t-3xl px-6 pt-4 max-h-[90%]"
-                    // Same reading column as the app on tablets / landscape.
-                    style={{ paddingBottom: insets.bottom + 40, width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' }}
-                >
-                    <View className="w-9 h-1 bg-borderStrong dark:bg-dark-borderStrong rounded-full mx-auto mb-5" />
-                    <View className="flex-row justify-between items-center mb-8">
-                        <ThemedText type="title" className="text-2xl font-bold">
-                            {editingCategory ? 'Edit Category' : 'Add Category'}
-                        </ThemedText>
-                        <Pressable onPress={onClose} hitSlop={4} className="p-2">
-                            <Ionicons name="close" size={24} color={colors.expense} />
-                        </Pressable>
+                {/* Type (only when adding new) */}
+                {!editingCategory && (
+                    <SegmentedControl options={TYPE_SEGMENTS} value={type} onChange={changeType} className="mb-6" />
+                )}
+
+                <TextField
+                    label="Category name"
+                    value={name}
+                    onChange={v => { setName(v); if (nameError) setNameError(null); }}
+                    placeholder={type === 'income' ? 'e.g. Salary, Freelance' : 'e.g. Food, Transport'}
+                    error={nameError}
+                    autoCapitalize="words"
+                />
+
+                {/* Icon */}
+                <View className="mb-6">
+                    <ThemedText type="kicker" className="mb-3">Icon</ThemedText>
+                    <View className="flex-row flex-wrap" style={{ gap: 8 }} accessibilityRole="radiogroup">
+                        {iconList.map(icon => {
+                            const on = selectedIcon === icon;
+                            return (
+                                <Pressable
+                                    key={icon}
+                                    onPress={() => setSelectedIcon(icon)}
+                                    accessibilityRole="radio"
+                                    accessibilityState={{ selected: on }}
+                                    accessibilityLabel={icon.replace(/-/g, ' ')}
+                                    className="w-12 h-12 rounded-xl items-center justify-center"
+                                    style={({ pressed }) => ({
+                                        borderWidth: on ? 1.5 : 1,
+                                        borderColor: on ? colors.textPrimary : colors.divider,
+                                        backgroundColor: on ? colors.surface : pressed ? colors.backgroundAlt : 'transparent',
+                                    })}
+                                >
+                                    <Ionicons name={icon} size={22} color={on ? selectedColor : colors.textMuted} />
+                                </Pressable>
+                            );
+                        })}
                     </View>
+                </View>
 
-                    <FormScrollView
-                        showsVerticalScrollIndicator={false}
-                        keyboardShouldPersistTaps="handled"
-                        contentContainerStyle={{ paddingBottom: 24 }}
-                    >
-                        {/* Type Toggle (only when adding new) */}
-                        {!editingCategory && (
-                            <View className="mb-6">
-                                <View className="flex-row p-1 rounded-xl" style={{ backgroundColor: colors.backgroundAlt }}>
-                                    <Pressable
-                                        onPress={() => {
-                                            setType('expense');
-                                            setSelectedIcon('fast-food');
-                                        }}
-                                        className="flex-1 py-3.5 rounded-xl"
-                                        style={type === 'expense' ? { backgroundColor: colors.surface, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.08, shadowRadius: 2, elevation: 1 } : undefined}
-                                    >
-                                        <ThemedText
-                                            className="text-sm font-bold text-center"
-                                            style={{ color: type === 'expense' ? colors.error : colors.textMuted }}
-                                        >
-                                            Expense
-                                        </ThemedText>
-                                    </Pressable>
-                                    <Pressable
-                                        onPress={() => {
-                                            setType('income');
-                                            setSelectedIcon('wallet');
-                                        }}
-                                        className="flex-1 py-3.5 rounded-xl"
-                                        style={type === 'income' ? { backgroundColor: colors.surface, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.08, shadowRadius: 2, elevation: 1 } : undefined}
-                                    >
-                                        <ThemedText
-                                            className="text-sm font-bold text-center"
-                                            style={{ color: type === 'income' ? colors.success : colors.textMuted }}
-                                        >
-                                            Income
-                                        </ThemedText>
-                                    </Pressable>
-                                </View>
-                            </View>
-                        )}
+                {/* Colour */}
+                <View className="mb-8">
+                    <ThemedText type="kicker" className="mb-3">Color</ThemedText>
+                    <View className="flex-row flex-wrap" style={{ gap: 8 }} accessibilityRole="radiogroup">
+                        {CATEGORY_COLORS.map((color, i) => {
+                            const on = selectedColor === color;
+                            return (
+                                <Pressable
+                                    key={color}
+                                    onPress={() => setSelectedColor(color)}
+                                    accessibilityRole="radio"
+                                    accessibilityState={{ selected: on }}
+                                    accessibilityLabel={`Colour ${i + 1}`}
+                                    style={{
+                                        width: 44, height: 44, borderRadius: 22,
+                                        alignItems: 'center', justifyContent: 'center',
+                                        borderWidth: 2,
+                                        borderColor: on ? colors.textPrimary : 'transparent',
+                                    }}
+                                >
+                                    <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: color }} />
+                                </Pressable>
+                            );
+                        })}
+                    </View>
+                </View>
 
-                        {/* Name Input */}
-                        <View className="mb-6">
-                            <ThemedText type="kicker" className="mb-2">
-                                Category Name
-                            </ThemedText>
-                            <TextInput
-                                value={name}
-                                onChangeText={setName}
-                                placeholder={type === 'income' ? 'e.g., Salary, Freelance' : 'e.g., Food, Transport'}
-                                placeholderTextColor={colors.textMuted}
-                                className="w-full rounded-xl px-6 py-4 text-textPrimary dark:text-dark-textPrimary text-base font-semibold"
-                                style={{ backgroundColor: colors.backgroundAlt, fontFamily: 'PlusJakartaSans_600SemiBold' }}
-                            />
-                        </View>
-
-                        {/* Icon Selection */}
-                        <View className="mb-6">
-                            <ThemedText type="kicker" className="mb-3">
-                                Icon
-                            </ThemedText>
-                            <View className="flex-row flex-wrap gap-3">
-                                {iconList.map((icon) => (
-                                    <Pressable
-                                        key={icon}
-                                        onPress={() => setSelectedIcon(icon)}
-                                        className="w-14 h-14 rounded-xl items-center justify-center"
-                                        style={{ backgroundColor: selectedIcon === icon ? colors.primary : colors.backgroundAlt }}
-                                    >
-                                        <Ionicons
-                                            name={icon}
-                                            size={24}
-                                            color={selectedIcon === icon ? colors.white : colors.textMuted}
-                                        />
-                                    </Pressable>
-                                ))}
-                            </View>
-                        </View>
-
-                        {/* Color Selection */}
-                        <View className="mb-8">
-                            <ThemedText type="kicker" className="mb-3">
-                                Color
-                            </ThemedText>
-                            <View className="flex-row flex-wrap gap-3">
-                                {CATEGORY_COLORS.map((color) => (
-                                    <Pressable
-                                        key={color}
-                                        onPress={() => setSelectedColor(color)}
-                                        accessibilityRole="radio"
-                                        accessibilityState={{ selected: selectedColor === color }}
-                                        className="w-14 h-14 rounded-xl items-center justify-center"
-                                        style={{
-                                            backgroundColor: color,
-                                            borderWidth: selectedColor === color ? 3 : 0,
-                                            borderColor: colors.textPrimary,
-                                        }}
-                                    >
-                                        {selectedColor === color && (
-                                            <Ionicons name="checkmark" size={24} color={colors.white} />
-                                        )}
-                                    </Pressable>
-                                ))}
-                            </View>
-                        </View>
-
-                        <AppButton
-                            label={`${editingCategory ? 'Update' : 'Add'} Category`}
-                            onPress={handleSave}
-                            loading={isSubmitting}
-                            disabled={isSubmitting}
-                            color={type === 'income' ? colors.success : colors.error}
-                        />
-                    </FormScrollView>
-                </Animated.View>
-            </KeyboardAvoidingView>
-        </AppModal>
+                <AppButton
+                    label={`${editingCategory ? 'Update' : 'Add'} category`}
+                    onPress={handleSave}
+                    loading={isSubmitting}
+                    disabled={isSubmitting}
+                />
+            </FormScrollView>
+        </BottomSheet>
     );
 }

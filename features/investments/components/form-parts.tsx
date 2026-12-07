@@ -1,12 +1,11 @@
-import { AppButton, AppModal, StatFigure, ThemedText } from '@/components/common';
+import { AppButton, AppModal, StatFigure, TextField, ThemedText } from '@/components/common';
 import { Pressable } from '@/components/common/pressable';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { ASSET_TYPES, type AssetType } from '@/lib/db/schema';
 import { parseLocalDate } from '@/lib/utils/date';
-import { fonts } from '@/theme/typography';
 import { Ionicons } from '@expo/vector-icons';
-import React, { forwardRef } from 'react';
-import { TextInput, View, type TextInputProps } from 'react-native';
+import React from 'react';
+import { View } from 'react-native';
 import Animated, { Easing, FadeInUp, FadeOutDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ASSET_TYPE_ICONS, ASSET_TYPE_LABELS } from '../utils';
@@ -26,70 +25,8 @@ export function formatShortDay(date: string, now: Date = new Date()): string {
     });
 }
 
-interface FieldProps extends Omit<TextInputProps, 'value' | 'onChangeText' | 'onChange'> {
-    label: string;
-    value: string;
-    onChange: (v: string) => void;
-    /** Text before the input, e.g. a currency symbol. */
-    prefix?: string;
-    /** Text after the input, e.g. "shares". */
-    suffix?: string;
-    /** Line under the field. */
-    hint?: string;
-    error?: string | null;
-    numeric?: boolean;
-    containerClassName?: string;
-}
-
-/** Labelled input in the app's form style; numeric fields use the figure font. */
-export const Field = forwardRef<TextInput, FieldProps>(function Field(
-    { label, value, onChange, prefix, suffix, hint, error, numeric, containerClassName = 'mb-5', ...rest },
-    ref,
-) {
-    const colors = useThemeColors();
-    return (
-        <View className={containerClassName}>
-            <ThemedText type="kicker" className="mb-2">{label}</ThemedText>
-            <View
-                className="flex-row items-center rounded-xl px-4"
-                style={{
-                    backgroundColor: colors.backgroundAlt,
-                    borderWidth: 1,
-                    borderColor: error ? colors.expense : 'transparent',
-                    minHeight: 52,
-                }}
-            >
-                {!!prefix && (
-                    <ThemedText style={{ color: colors.textMuted, fontFamily: fonts.figure, marginRight: 6 }}>{prefix}</ThemedText>
-                )}
-                <TextInput
-                    ref={ref}
-                    value={value}
-                    onChangeText={onChange}
-                    placeholderTextColor={colors.textMuted}
-                    keyboardType={numeric ? 'decimal-pad' : rest.keyboardType}
-                    accessibilityLabel={label}
-                    underlineColorAndroid="transparent"
-                    style={{
-                        flex: 1,
-                        paddingVertical: 14,
-                        fontSize: 16,
-                        color: colors.textPrimary,
-                        fontFamily: numeric ? fonts.figureSemiBold : fonts.sansSemiBold,
-                    }}
-                    {...rest}
-                />
-                {!!suffix && <ThemedText type="caption" style={{ marginLeft: 6 }}>{suffix}</ThemedText>}
-            </View>
-            {!!error && (
-                <ThemedText type="caption" className="mt-1.5" style={{ color: colors.expense }} accessibilityLiveRegion="polite">
-                    {error}
-                </ThemedText>
-            )}
-            {!error && !!hint && <ThemedText type="caption" className="mt-1.5">{hint}</ThemedText>}
-        </View>
-    );
-});
+/** Labelled input; the shared app-wide field. */
+export const Field = TextField;
 
 /** Tappable date row that opens the calendar. */
 export function DateRow({ label = 'Date', date, onPress }: { label?: string; date: string; onPress: () => void }) {
@@ -101,11 +38,11 @@ export function DateRow({ label = 'Date', date, onPress }: { label?: string; dat
                 onPress={onPress}
                 accessibilityRole="button"
                 accessibilityLabel={`${label}: ${formatDay(date)}. Change`}
-                className="flex-row items-center px-4 rounded-xl"
-                style={({ pressed }) => ({ backgroundColor: pressed ? colors.borderSoft : colors.backgroundAlt, minHeight: 52 })}
+                className="flex-row items-center px-4 rounded-xl border"
+                style={({ pressed }) => ({ backgroundColor: pressed ? colors.backgroundAlt : colors.inputBg, borderColor: colors.inputBorder, minHeight: 52 })}
             >
                 <Ionicons name="calendar-outline" size={18} color={colors.primary} />
-                <ThemedText className="flex-1 ml-3 font-semibold">{formatDay(date)}</ThemedText>
+                <ThemedText className="flex-1 ml-3 font-medium">{formatDay(date)}</ThemedText>
                 <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
             </Pressable>
         </View>
@@ -200,7 +137,7 @@ export function FigureTile({
 }) {
     return (
         <View
-            className="rounded-2xl border border-divider dark:border-dark-divider bg-surface dark:bg-dark-surface px-4 py-3"
+            className="rounded-xl border border-divider dark:border-dark-divider bg-surface dark:bg-dark-surface px-4 py-3"
             style={{ flexBasis: '46%', flexGrow: 1 }}
         >
             <StatFigure label={label} value={value} valueColor={valueColor} size="sm" />

@@ -1,4 +1,4 @@
-import { AppModal, EmptyState, ScreenHeader, ThemedText } from '@/components/common';
+import { AppButton, AppModal, EmptyState, HeaderIconButton, ScreenHeader, Skeleton, ThemedText } from '@/components/common';
 import { AccountFormModal } from '@/features/accounts/components/account-form-modal';
 import { AccountRow } from '@/features/accounts/components/account-row';
 import { useUser } from '@/features/user/context/user-context';
@@ -12,13 +12,7 @@ import { logger } from '@/lib/logger';
 import { toast } from '@/lib/toast';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useState } from 'react';
-import {
-    ActivityIndicator,
-    InteractionManager,
-    Pressable,
-    ScrollView,
-    View,
-} from 'react-native';
+import { InteractionManager, ScrollView, View } from 'react-native';
 import Animated, { Easing, FadeInUp, FadeOutDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -58,7 +52,7 @@ function DeleteConfirmSheet({
                         <Ionicons name="trash-outline" size={30} color={colors.expense} />
                     </View>
                     <ThemedText type="headline" className="text-center mb-2" accessibilityRole="header">
-                        Delete Account
+                        Delete account
                     </ThemedText>
                     <ThemedText className="text-[15px] text-center text-textSecondary dark:text-dark-textSecondary leading-6 mb-7 px-2">
                         Delete{' '}
@@ -68,24 +62,8 @@ function DeleteConfirmSheet({
                         ? This cannot be undone if there are associated transactions.
                     </ThemedText>
                     <View className="flex-row gap-3">
-                        <Pressable
-                            onPress={onCancel}
-                            className="flex-1 py-4 rounded-xl items-center border border-borderSoft dark:border-dark-borderSoft"
-                            style={{ backgroundColor: colors.backgroundAlt }}
-                        >
-                            <ThemedText className="font-semibold text-sm">Cancel</ThemedText>
-                        </Pressable>
-                        <Pressable
-                            onPress={onConfirm}
-                            disabled={isDeleting}
-                            className="flex-1 py-4 rounded-xl items-center"
-                            style={{ backgroundColor: colors.expense }}
-                        >
-                            {isDeleting
-                                ? <ActivityIndicator color={colors.white} size="small" />
-                                : <ThemedText className="font-bold text-sm text-white">Delete</ThemedText>
-                            }
-                        </Pressable>
+                        <AppButton label="Cancel" onPress={onCancel} variant="secondary" flex />
+                        <AppButton label="Delete" onPress={onConfirm} variant="destructive" loading={isDeleting} disabled={isDeleting} flex />
                     </View>
                 </Animated.View>
             </View>
@@ -93,9 +71,26 @@ function DeleteConfirmSheet({
     );
 }
 
+/** Mirrors AccountRow's ruled-row layout. */
+function AccountListSkeleton() {
+    return (
+        <View accessibilityLabel="Loading payment methods">
+            {[0, 1, 2].map(i => (
+                <View key={i} className="flex-row items-center py-3.5 border-b border-divider dark:border-dark-divider">
+                    <Skeleton width={36} height={36} borderRadius={18} />
+                    <View style={{ flex: 1, marginHorizontal: 12 }}>
+                        <Skeleton width="50%" height={14} borderRadius={4} style={{ marginBottom: 6 }} />
+                        <Skeleton width="30%" height={10} borderRadius={4} />
+                    </View>
+                    <Skeleton width={72} height={14} borderRadius={4} />
+                </View>
+            ))}
+        </View>
+    );
+}
+
 export default function PaymentMethodsScreen() {
     const insets = useSafeAreaInsets();
-    const colors = useThemeColors();
     const { profile } = useUser();
     const [accounts, setAccounts] = useState<AccountWithBalance[]>([]);
     const [loading, setLoading] = useState(true);
@@ -121,7 +116,7 @@ export default function PaymentMethodsScreen() {
 
     useEffect(() => {
         // Defer DB fetch until the slide-in animation finishes so the screen
-        // doesn't re-render mid-animation (spinner → content flash).
+        // doesn't re-render mid-animation (skeleton → content flash).
         const task = InteractionManager.runAfterInteractions(() => {
             fetchAccounts();
         });
@@ -167,53 +162,44 @@ export default function PaymentMethodsScreen() {
         }
     };
 
+    // Only the first load shows the skeleton; refetches keep the list in place.
+    const showSkeleton = loading && accounts.length === 0;
+
     return (
         <View className="flex-1 bg-background dark:bg-dark-background">
             {/* Header stays put; only the content below it scrolls */}
             <View style={{ paddingTop: insets.top }}>
                 <ScreenHeader
-                    title="Accounts & Wallets"
-                    right={
-                        <Pressable
-                            onPress={openAddModal}
-                            className="w-11 h-11 rounded-xl bg-primary items-center justify-center"
-                        >
-                            <Ionicons name="add" size={26} color={colors.white} />
-                        </Pressable>
-                    }
+                    title="Accounts & wallets"
+                    right={<HeaderIconButton icon="add" accessibilityLabel="Add payment method" onPress={openAddModal} />}
                 />
             </View>
             <ScrollView
                 className="flex-1"
                 contentContainerStyle={{ paddingBottom: 100 }}
             >
-                {/* Payment Methods List */}
                 <View className="px-5">
-                    {loading ? (
-                        <View className="py-20 items-center">
-                            <ActivityIndicator size="large" color={colors.primary} />
-                        </View>
+                    {showSkeleton ? (
+                        <AccountListSkeleton />
                     ) : accounts.length === 0 ? (
                         <EmptyState
                             icon="wallet-outline"
-                            title="No Accounts Yet"
+                            title="No accounts yet"
                             subtitle="Add your first account or wallet to start tracking your finances."
-                            actionLabel="Add Account"
+                            actionLabel="Add account"
                             onAction={openAddModal}
                         />
                     ) : (
-                        <View className="gap-4">
-                            {accounts.map((account, index) => (
-                                <AccountRow
-                                    key={account.id}
-                                    account={account}
-                                    index={index}
-                                    currency={profile.currency}
-                                    onEdit={openEditModal}
-                                    onDelete={handleDelete}
-                                />
-                            ))}
-                        </View>
+                        accounts.map((account, index) => (
+                            <AccountRow
+                                key={account.id}
+                                account={account}
+                                index={index}
+                                currency={profile.currency}
+                                onEdit={openEditModal}
+                                onDelete={handleDelete}
+                            />
+                        ))
                     )}
                 </View>
             </ScrollView>

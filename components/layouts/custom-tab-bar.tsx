@@ -1,14 +1,17 @@
-import React, { memo } from 'react';
+import React, { memo, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { fonts } from '@/theme/typography';
 
 /** Height of the tab bar above the bottom safe-area inset. The FAB positions itself from this. */
 export const TAB_BAR_HEIGHT = 58;
+
+const INDICATOR_W = 24;
 
 type IconName = 'overview' | 'activity' | 'budget' | 'savings' | 'insights';
 
@@ -73,6 +76,21 @@ export const CustomTabBar = memo(function CustomTabBar({ state, descriptors, nav
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, 8);
 
+  // One indicator that slides to the focused tab (220ms) instead of jumping.
+  const [barWidth, setBarWidth] = useState(0);
+  const visibleRoutes = state.routes.filter(r => ROUTE_TO_CONFIG[r.name]);
+  const focusedVisible = visibleRoutes.findIndex(r => r.key === state.routes[state.index]?.key);
+  const tabW = visibleRoutes.length ? barWidth / visibleRoutes.length : 0;
+  const indicatorX = useSharedValue(0);
+  const placed = useRef(false);
+  useEffect(() => {
+    if (focusedVisible < 0 || !tabW) return;
+    const target = focusedVisible * tabW + (tabW - INDICATOR_W) / 2;
+    if (!placed.current) { indicatorX.value = target; placed.current = true; return; }
+    indicatorX.value = withTiming(target, { duration: 220, easing: Easing.out(Easing.cubic) });
+  }, [focusedVisible, tabW, indicatorX]);
+  const indicatorStyle = useAnimatedStyle(() => ({ transform: [{ translateX: indicatorX.value }] }));
+
   const containerStyle = [
     styles.container,
     {
@@ -83,7 +101,7 @@ export const CustomTabBar = memo(function CustomTabBar({ state, descriptors, nav
   ];
 
   return (
-    <View style={containerStyle}>
+    <View style={containerStyle} onLayout={e => setBarWidth(e.nativeEvent.layout.width)}>
       {state.routes.map((route, index) => {
         const config = ROUTE_TO_CONFIG[route.name];
         if (!config) return null;
@@ -122,9 +140,6 @@ export const CustomTabBar = memo(function CustomTabBar({ state, descriptors, nav
             android_ripple={{ color: theme.btnGhostBgPressed, borderless: true }}
             style={styles.tab}
           >
-            {isFocused && (
-              <View style={[styles.indicator, { backgroundColor: theme.primary }]} />
-            )}
             <View style={styles.iconWrapper}>
               <TabIcon name={config.icon} color={color} />
             </View>
@@ -147,6 +162,9 @@ export const CustomTabBar = memo(function CustomTabBar({ state, descriptors, nav
           </Pressable>
         );
       })}
+      {tabW > 0 && focusedVisible >= 0 && (
+        <Animated.View pointerEvents="none" style={[styles.indicator, { backgroundColor: theme.primary }, indicatorStyle]} />
+      )}
     </View>
   );
 });
@@ -183,7 +201,8 @@ const styles = StyleSheet.create({
   indicator: {
     position: 'absolute',
     top: 0,
-    width: 24,
+    left: 0,
+    width: INDICATOR_W,
     height: 2,
   },
 });

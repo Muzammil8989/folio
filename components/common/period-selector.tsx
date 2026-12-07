@@ -1,7 +1,8 @@
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import * as Haptics from 'expo-haptics';
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { ThemedText } from './themed-text';
 
 export interface SegmentOption<K extends string> {
@@ -25,9 +26,25 @@ interface SegmentedControlProps<K extends string> {
  */
 export function SegmentedControl<K extends string>({ options, value, onChange, className = '' }: SegmentedControlProps<K>) {
     const colors = useThemeColors();
+    const [width, setWidth] = useState(0);
+    const index = options.findIndex(o => o.key === value);
+    const segW = options.length ? width / options.length : 0;
+
+    // One underline that slides to the selected segment (200ms).
+    const x = useSharedValue(0);
+    const initialised = useRef(false);
+    useEffect(() => {
+        if (index < 0 || !segW) return;
+        const target = index * segW;
+        if (!initialised.current) { x.value = target; initialised.current = true; return; }
+        x.value = withTiming(target, { duration: 200, easing: Easing.out(Easing.cubic) });
+    }, [index, segW, x]);
+    const underline = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
+
     return (
         <View
             accessibilityRole="tablist"
+            onLayout={e => setWidth(e.nativeEvent.layout.width)}
             className={`flex-row border-b border-divider dark:border-dark-divider ${className}`}
         >
             {options.map(opt => {
@@ -51,15 +68,18 @@ export function SegmentedControl<K extends string>({ options, value, onChange, c
                         >
                             {opt.label}
                         </ThemedText>
-                        <View
-                            style={{
-                                position: 'absolute', bottom: -1, left: 8, right: 8, height: 2,
-                                backgroundColor: active ? colors.primary : 'transparent',
-                            }}
-                        />
                     </Pressable>
                 );
             })}
+            {index >= 0 && segW > 0 && (
+                <Animated.View
+                    pointerEvents="none"
+                    style={[
+                        { position: 'absolute', bottom: -1, left: 8, width: segW - 16, height: 2, backgroundColor: colors.primary },
+                        underline,
+                    ]}
+                />
+            )}
         </View>
     );
 }

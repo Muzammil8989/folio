@@ -9,7 +9,8 @@
  *   first, so with a picker open over a sheet, back closes the picker first.
  */
 import React, { useEffect, useRef } from 'react';
-import { BackHandler, Keyboard, StyleSheet, TextInput } from 'react-native';
+import { BackHandler, Keyboard, StyleSheet } from 'react-native';
+import { focusedTextInput } from '@/lib/focused-input';
 import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown } from 'react-native-reanimated';
 import { Portal } from './portal';
 
@@ -56,7 +57,7 @@ export function AppModal({
       sub.remove();
       // A native Modal took the keyboard down with its window; an overlay
       // doesn't, so close it if a field was still focused.
-      if (TextInput.State.currentlyFocusedInput()) Keyboard.dismiss();
+      if (focusedTextInput()) Keyboard.dismiss();
     };
   }, [visible]);
 

@@ -1,16 +1,10 @@
 import { parseLocalDate, toISODateString } from '@/lib/utils/date';
-import { EditTransactionModal } from '@/features/transactions/components/edit-transaction-modal';
 import { EmptyState, ErrorRetry, Skeleton, ThemedText } from '@/components/common';
-import { useModalActions } from '@/providers/modal-context';
 import { useUser } from '@/features/user/context/user-context';
 import { UserService } from '@/features/user/services/user-service';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { useCategories } from '@/features/categories/hooks/use-categories';
 import { Transaction, TransactionFilters, UseTransactionsOptions, useTransactions } from '@/features/transactions/hooks/use-transactions';
-import { deleteTransaction } from '@/lib/db/queries';
-import { logger } from '@/lib/logger';
-import { toast } from '@/lib/toast';
-import * as Haptics from 'expo-haptics';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, RefreshControl, SectionList, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,8 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActivityHeader } from '@/features/transactions/components/activity-header';
 import { DatePickerModal } from '@/features/transactions/components/date-picker-modal';
 import { FilterModal } from '@/features/transactions/components/filter-modal';
-import { TransactionActionSheet } from '@/features/transactions/components/transaction-action-sheet';
-import { TransactionDeleteSheet } from '@/features/transactions/components/transaction-delete-sheet';
+import { TransactionActions } from '@/features/transactions/components/transaction-actions';
 import { TransactionRow } from '@/features/transactions/components/transaction-row';
 import { TimeFilter, getDateRange } from '@/features/transactions/utils';
 
@@ -54,7 +47,6 @@ export default function TransactionsScreen() {
     const { profile } = useUser();
     const insets = useSafeAreaInsets();
     const colors = useThemeColors();
-    const { triggerRefresh } = useModalActions();
     const { categories } = useCategories();
 
     // ── Filter state ──────────────────────────────────────────
@@ -80,10 +72,7 @@ export default function TransactionsScreen() {
     const [viewDate, setViewDate] = useState(new Date());
 
     // ── Selection / action state ──────────────────────────────
-    const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
     const [actionTransaction, setActionTransaction] = useState<Transaction | null>(null);
-    const [deletingTransaction, setDeletingTransaction] = useState<Transaction | null>(null);
-    const [isDeleting, setIsDeleting] = useState(false);
 
     // ── Search debounce ───────────────────────────────────────
     useEffect(() => {
@@ -148,25 +137,6 @@ export default function TransactionsScreen() {
     const handleEndReached = useCallback(() => {
         if (hasMore && !loadingMore && !loading) loadMore();
     }, [hasMore, loadingMore, loading, loadMore]);
-
-    // ── Delete handler ────────────────────────────────────────
-    const handleConfirmDelete = useCallback(async () => {
-        if (!deletingTransaction) return;
-        setIsDeleting(true);
-        try {
-            await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-            // Also removes linked household / loan records in the same DB transaction.
-            await deleteTransaction(deletingTransaction.id);
-            setDeletingTransaction(null);
-            // Refreshes this list too (it listens for transaction refreshes).
-            triggerRefresh();
-        } catch (e) {
-            logger.error('Failed to delete transaction', e);
-            toast.error('Failed to delete transaction');
-        } finally {
-            setIsDeleting(false);
-        }
-    }, [deletingTransaction, triggerRefresh]);
 
     const showSkeleton = loading && sections.length === 0;
 
@@ -292,32 +262,7 @@ export default function TransactionsScreen() {
                 />
             )}
 
-            <EditTransactionModal
-                visible={!!editingTransaction}
-                transaction={editingTransaction}
-                onClose={() => setEditingTransaction(null)}
-                onSuccess={() => triggerRefresh()}
-            />
-
-            {actionTransaction && (
-                <TransactionActionSheet
-                    transaction={actionTransaction}
-                    profile={profile}
-                    onEdit={() => { setEditingTransaction(actionTransaction); setActionTransaction(null); }}
-                    onDelete={() => { setDeletingTransaction(actionTransaction); setActionTransaction(null); }}
-                    onClose={() => setActionTransaction(null)}
-                />
-            )}
-
-            {deletingTransaction && (
-                <TransactionDeleteSheet
-                    transaction={deletingTransaction}
-                    profile={profile}
-                    isDeleting={isDeleting}
-                    onCancel={() => setDeletingTransaction(null)}
-                    onConfirm={handleConfirmDelete}
-                />
-            )}
+            <TransactionActions transaction={actionTransaction} onDismiss={() => setActionTransaction(null)} />
         </View>
     );
 }

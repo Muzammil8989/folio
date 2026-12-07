@@ -5,7 +5,7 @@ import { getPeriodDateRange, parseLocalDate } from '@/lib/utils/date';
 import { logger } from '@/lib/logger';
 import { UserService } from '@/features/user/services/user-service';
 import * as Notifications from 'expo-notifications';
-import * as SecureStore from 'expo-secure-store';
+import * as SecureStore from '@/lib/secure-storage';
 import { SecurityService } from '@/features/auth/services/security-service';
 import { Platform } from 'react-native';
 

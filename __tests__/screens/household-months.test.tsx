@@ -70,7 +70,7 @@ describe('Household History', () => {
 
     fireEvent.press(await screen.findByLabelText('Delete this period from history'));
     expect(alert).toHaveBeenCalledWith(
-      'Delete from History?',
+      'Delete from history?',
       'Jun 1 – Jun 30, 2026 will be removed. Its 2 expenses will be deleted too.',
       expect.any(Array),
     );
@@ -102,7 +102,7 @@ describe('Household month detail', () => {
 
     fireEvent.press(await screen.findByLabelText("Edit this month's income"));
     fireEvent.changeText(screen.getByDisplayValue('1000'), '1200');
-    fireEvent.press(screen.getByText('Save Income'));
+    fireEvent.press(screen.getByText('Save income'));
 
     await waitFor(async () => expect((await q.getHouseholdHistoryEntry(june.id))!.income_amount).toBe(1200));
     // The current month keeps its own income.

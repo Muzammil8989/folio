@@ -76,7 +76,7 @@ export function ScreenHeader({
                     ) : null}
                 </View>
 
-                {right ? <View className="ml-3 flex-row items-center">{right}</View> : null}
+                {right ? <View className="ml-3 flex-row items-center gap-2">{right}</View> : null}
             </View>
         </View>
     );
