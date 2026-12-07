@@ -31,7 +31,7 @@
     "@react-navigation/native": "^7.1.8",
     "babel-preset-expo": "~54.0.10",
     "burnt": "^0.13.0",
-    "country-flag-icons": "^1.6.16",
+    "country-flag-icons": "^1.6.20",
     "drizzle-orm": "^0.45.1",
     "expo": "~54.0.37",
     "expo-build-properties": "~1.0.10",
@@ -59,8 +59,8 @@
     "expo-symbols": "~1.0.8",
     "expo-system-ui": "~6.0.9",
     "expo-web-browser": "~15.0.11",
-    "js-sha256": "^0.11.1",
-    "nativewind": "^4.2.1",
+    "js-sha256": "^0.12.0",
+    "nativewind": "^4.2.7",
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "react-native": "0.81.5",
@@ -72,7 +72,7 @@
     "react-native-svg": "15.12.1",
     "react-native-web": "~0.21.0",
     "react-native-worklets": "0.5.1",
-    "tailwindcss": "^3.4.15",
+    "tailwindcss": "^3.4.19",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
@@ -81,7 +81,7 @@
     "@types/better-sqlite3": "^9.6.0",
     "@types/jest": "29.5.14",
     "@types/react": "~19.1.0",
-    "better-sqlite3": "^13.0.3",
+    "better-sqlite3": "^13.2.0",
     "detox": "^20.50.4",
     "drizzle-kit": "^0.31.8",
     "eslint": "^9.25.0",
@@ -89,8 +89,8 @@
     "jest": "^29.7.0",
     "jest-circus": "^30.4.2",
     "jest-expo": "~54.0.18",
-    "react-test-renderer": "19.1.0",
-    "sharp": "^0.34.5",
+    "react-test-renderer": "19.3.1",
+    "sharp": "^0.35.5",
     "typescript": "~5.9.2"
   },
   "private": true
