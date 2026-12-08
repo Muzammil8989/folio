@@ -1,3 +1,4 @@
+import { useLiveText } from '@/hooks/use-live-text';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { fonts } from '@/theme/typography';
 import { numberToWords, parseAmount } from '@/lib/utils/currency';
@@ -17,6 +18,7 @@ export interface AmountInputProps {
 export const AmountInput = forwardRef<TextInput, AmountInputProps>(
     function AmountInput({ value, onChange, currencySymbol = '$', color, placeholder = '0.00', fontSize = 48 }, ref) {
         const colors = useThemeColors();
+        const [text, handleChange] = useLiveText(value, onChange);
         const accentColor = color ?? colors.textPrimary;
         const hasValue = !!value && !isNaN(parseAmount(value)) && parseAmount(value) > 0;
 
@@ -31,8 +33,8 @@ export const AmountInput = forwardRef<TextInput, AmountInputProps>(
                     </ThemedText>
                     <TextInput
                         ref={ref}
-                        value={value}
-                        onChangeText={onChange}
+                        value={text}
+                        onChangeText={handleChange}
                         placeholder={placeholder}
                         placeholderTextColor={colors.borderStrong}
                         accessibilityLabel="Amount"

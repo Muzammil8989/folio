@@ -40,7 +40,7 @@ import {
   ObscuredContent,
   StartupScreen,
 } from '@/components/layouts';
-import { PortalHost, PortalProvider, ThemedText, usePortalActive } from '@/components/common';
+import { PORTAL_Z_INDEX, PortalHost, PortalProvider, ThemedText, usePortalActive } from '@/components/common';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { darkColors, lightColors } from '@/theme/colors';
 import { MAX_CONTENT_WIDTH } from '@/hooks/use-content-width';
@@ -126,6 +126,8 @@ export const unstable_settings = {
 // "shadow" leaking at the slide edge. Override with the app's real backgrounds.
 const APP_LIGHT_BG = lightColors.background;
 const APP_DARK_BG = darkColors.background;
+// Privacy cover, lock screen and startup overlay always sit above sheets.
+const COVER_Z_INDEX = PORTAL_Z_INDEX + 1000;
 
 const AppLightTheme = {
   ...DefaultTheme,
@@ -407,7 +409,7 @@ function RootLayoutContent() {
 
       {showPrivacyCover && (
         <View
-          style={[StyleSheet.absoluteFillObject, { backgroundColor: colorScheme === 'dark' ? APP_DARK_BG : APP_LIGHT_BG, alignItems: 'center', justifyContent: 'center' }]}
+          style={[StyleSheet.absoluteFillObject, { zIndex: COVER_Z_INDEX, backgroundColor: colorScheme === 'dark' ? APP_DARK_BG : APP_LIGHT_BG, alignItems: 'center', justifyContent: 'center' }]}
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
         >
@@ -416,7 +418,7 @@ function RootLayoutContent() {
       )}
 
       {showLock && (
-        <View style={StyleSheet.absoluteFillObject} accessibilityViewIsModal>
+        <View style={[StyleSheet.absoluteFillObject, { zIndex: COVER_Z_INDEX }]} accessibilityViewIsModal>
           {/* Remount when the security check recovers so it re-reads the unlock methods. */}
           <LockScreen key={securityCheckFailed ? 'check-failed' : 'ready'} />
         </View>
@@ -428,6 +430,7 @@ function RootLayoutContent() {
             StyleSheet.absoluteFillObject,
             overlayStyle,
             {
+              zIndex: COVER_Z_INDEX,
               // Brand blue — matches the native splash. Using a theme-dependent
               // color here causes a dark/light flash when the device color and
               // the user's saved app theme don't match (e.g. dark phone +

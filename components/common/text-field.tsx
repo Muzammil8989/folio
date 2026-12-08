@@ -1,3 +1,4 @@
+import { useLiveText } from '@/hooks/use-live-text';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { fonts } from '@/theme/typography';
 import React, { forwardRef, useState } from 'react';
@@ -34,6 +35,7 @@ export const TextField = forwardRef<TextInput, TextFieldProps>(function TextFiel
     ref,
 ) {
     const colors = useThemeColors();
+    const [text, handleChange] = useLiveText(value, onChange);
     const [focused, setFocused] = useState(false);
     const borderColor = error ? colors.expense : focused ? colors.inputBorderFocused : colors.inputBorder;
 
@@ -57,8 +59,8 @@ export const TextField = forwardRef<TextInput, TextFieldProps>(function TextFiel
                 )}
                 <TextInput
                     ref={ref}
-                    value={value}
-                    onChangeText={onChange}
+                    value={text}
+                    onChangeText={handleChange}
                     placeholderTextColor={colors.inputPlaceholder}
                     keyboardType={numeric ? 'decimal-pad' : rest.keyboardType}
                     accessibilityLabel={label}

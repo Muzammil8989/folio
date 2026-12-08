@@ -1,6 +1,7 @@
 import { HeaderIconButton, Rule, ScreenHeader, SegmentedControl, ThemedText, type SegmentOption } from '@/components/common';
 import type { Category } from '@/features/categories/hooks/use-categories';
 import { UserService } from '@/features/user/services/user-service';
+import { useLiveText } from '@/hooks/use-live-text';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { fonts } from '@/theme/typography';
 import { Ionicons } from '@expo/vector-icons';
@@ -56,6 +57,7 @@ export function ActivityHeader({
     count,
 }: ActivityHeaderProps) {
     const colors = useThemeColors();
+    const [searchText, handleSearchChange] = useLiveText(searchQuery, onSearchChange);
     const [searchFocused, setSearchFocused] = useState(false);
     const net = income - expense;
     const selectedCategory = categories.find(c => c.id === selectedCategoryId);
@@ -81,8 +83,8 @@ export function ActivityHeader({
                 >
                     <Ionicons name="search" size={18} color={searchFocused ? colors.primary : colors.textMuted} />
                     <TextInput
-                        value={searchQuery}
-                        onChangeText={onSearchChange}
+                        value={searchText}
+                        onChangeText={handleSearchChange}
                         onFocus={() => setSearchFocused(true)}
                         onBlur={() => setSearchFocused(false)}
                         placeholder="Search notes and categories"
