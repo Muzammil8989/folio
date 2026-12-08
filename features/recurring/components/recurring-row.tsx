@@ -1,4 +1,4 @@
-import { StatusBadge, ThemedText } from '@/components/common';
+import { StatusBadge, StyledAnimatedView, ThemedText } from '@/components/common';
 import { Pressable } from '@/components/common/pressable';
 import { UserService } from '@/features/user/services/user-service';
 import { useThemeColors } from '@/hooks/use-theme-colors';
@@ -6,7 +6,7 @@ import { IoniconsName } from '@/types';
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { View } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import { FadeInDown } from 'react-native-reanimated';
 
 export type RecurringFrequency = 'daily' | 'weekly' | 'monthly' | 'yearly';
 
@@ -74,7 +74,7 @@ export const RecurringRow = React.memo(function RecurringRow({
         .join(' · ');
 
     return (
-        <Animated.View
+        <StyledAnimatedView
             entering={index < ANIMATED_ROWS ? FadeInDown.delay(index * 50).duration(300) : undefined}
             className="py-4 border-b border-divider dark:border-dark-divider"
         >
@@ -135,7 +135,7 @@ export const RecurringRow = React.memo(function RecurringRow({
                     onPress={() => onDelete(item)}
                 />
             </View>
-        </Animated.View>
+        </StyledAnimatedView>
     );
 });
 

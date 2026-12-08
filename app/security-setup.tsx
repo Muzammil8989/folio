@@ -1,4 +1,4 @@
-import { IconSymbol, ThemedText } from '@/components/common';
+import { IconSymbol, StyledAnimatedView, ThemedText } from '@/components/common';
 import type { IconSymbolName } from '@/components/common';
 import { useAuth } from '@/features/auth/context/auth-context';
 import { useThemeColors } from '@/hooks/use-theme-colors';
@@ -226,12 +226,12 @@ export default function SecuritySetupScreen() {
                 bounces={false}
             >
                 <View className="flex-1 items-center justify-center px-6 py-6">
-                    <Animated.View
+                    <StyledAnimatedView
                         entering={FadeInUp.duration(800).springify().damping(15)}
                         className="w-16 h-16 rounded-full items-center justify-center mb-6 border border-divider dark:border-dark-divider"
                     >
                         <IconSymbol name={iconName} color={colors.primary} size={28} />
-                    </Animated.View>
+                    </StyledAnimatedView>
 
                     <Animated.View entering={FadeIn.delay(200).duration(800)} style={{ alignItems: 'center', marginBottom: 40 }}>
                         <ThemedText type="headline" className="text-[26px] leading-8 mb-2 text-center" accessibilityRole="header">{title}</ThemedText>

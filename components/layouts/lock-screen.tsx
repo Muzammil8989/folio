@@ -38,7 +38,7 @@ import { shadows } from '@/theme/shadows';
 import { useFactoryReset } from '@/features/auth/hooks/use-factory-reset';
 import { logger } from '@/lib/logger';
 import { SecurityService } from '@/features/auth/services/security-service';
-import { AppButton, IconSymbol, ThemedText } from '@/components/common';
+import { AppButton, IconSymbol, StyledAnimatedView, ThemedText } from '@/components/common';
 
 // M3 primary at 12% — pressed State Layer color (all platforms)
 const STATE_LAYER_COLOR = 'rgba(13,92,99,0.12)';
@@ -128,7 +128,7 @@ const PinDot = memo(({
     }));
 
     return (
-        <Animated.View
+        <StyledAnimatedView
             style={[shakeStyle, animatedStyle]}
             className="w-4 h-4 rounded-full mx-4 border-2"
         />
@@ -267,12 +267,12 @@ export function LockScreen() {
                   was: rounded-xl magic px + shadow-sm shadow-brand-primary/20 (mixed)
                   now: rounded-xl (24dp token) + shadows.sm style prop (theme/shadows.ts)
                 */}
-                <Animated.View
+                <StyledAnimatedView
                     entering={FadeInUp.duration(800).springify().damping(15)}
                     className="items-center justify-center mb-6"
                 >
                     <IconSymbol name="lock.fill" color={colors.primary} size={48} />
-                </Animated.View>
+                </StyledAnimatedView>
 
                 <Animated.View entering={FadeIn.delay(200).duration(800)} style={{ alignItems: 'center' }}>
                     <ThemedText

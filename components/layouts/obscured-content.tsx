@@ -17,6 +17,13 @@ export function ObscuredContent({
 }) {
     return (
         <View
+            // Always its own native layer. Under the New Architecture, toggling
+            // the accessibility props below would otherwise turn this view's
+            // layer on and off, and Android would detach and re-attach the whole
+            // screen stack every time a sheet opens or the app is backgrounded:
+            // sheets then show up behind the screen and screens draw over each
+            // other (overlapping text).
+            collapsable={false}
             style={style}
             accessibilityElementsHidden={hidden}
             importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}

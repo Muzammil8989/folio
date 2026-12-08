@@ -36,6 +36,9 @@ interface PortalActions {
 
 const PortalActionsContext = createContext<PortalActions | null>(null);
 const PortalEntriesContext = createContext<Entry[]>([]);
+// Separate from the entries: those change on every render of an open sheet
+// (each keystroke), and the app root only needs to know open vs closed.
+const PortalActiveContext = createContext(false);
 
 export function PortalProvider({ children }: { children: React.ReactNode }) {
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -56,10 +59,13 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const actions = useMemo(() => ({ mount, unmount }), [mount, unmount]);
+  const active = entries.length > 0;
 
   return (
     <PortalActionsContext.Provider value={actions}>
-      <PortalEntriesContext.Provider value={entries}>{children}</PortalEntriesContext.Provider>
+      <PortalActiveContext.Provider value={active}>
+        <PortalEntriesContext.Provider value={entries}>{children}</PortalEntriesContext.Provider>
+      </PortalActiveContext.Provider>
     </PortalActionsContext.Provider>
   );
 }
@@ -69,7 +75,14 @@ export function PortalHost() {
   const entries = useContext(PortalEntriesContext);
   if (entries.length === 0) return null;
   return (
-    <View style={[StyleSheet.absoluteFill, { zIndex: PORTAL_Z_INDEX }]} pointerEvents="box-none" testID="portal-host">
+    <View
+      // A real native layer, never flattened into its parent, so the zIndex
+      // keeps every sheet above the screens on Android.
+      collapsable={false}
+      style={[StyleSheet.absoluteFill, { zIndex: PORTAL_Z_INDEX }]}
+      pointerEvents="box-none"
+      testID="portal-host"
+    >
       {entries.map(e => (
         <React.Fragment key={e.key}>{e.node}</React.Fragment>
       ))}
@@ -79,7 +92,7 @@ export function PortalHost() {
 
 /** True while any overlay is open, e.g. to hide the app underneath from screen readers. */
 export function usePortalActive() {
-  return useContext(PortalEntriesContext).length > 0;
+  return useContext(PortalActiveContext);
 }
 
 export function Portal({ children }: { children: React.ReactNode }) {

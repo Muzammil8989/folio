@@ -1,4 +1,4 @@
-import { ThemedText } from '@/components/common';
+import { StyledAnimatedView, ThemedText } from '@/components/common';
 import { Pressable } from '@/components/common/pressable';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { Category } from '@/lib/db/queries';
@@ -6,7 +6,7 @@ import { IoniconsName } from '@/types';
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { View } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import { FadeInDown } from 'react-native-reanimated';
 
 /** Only the first few rows stagger in; the rest appear without animating. */
 const ANIMATED_ROWS = 6;
@@ -28,7 +28,7 @@ export const CategoryRow = React.memo(function CategoryRow({ category, index, on
     const categoryIcon = category.icon || (isIncome ? 'wallet' : 'fast-food');
 
     return (
-        <Animated.View
+        <StyledAnimatedView
             entering={index < ANIMATED_ROWS ? FadeInDown.delay(index * 50).duration(300) : undefined}
             className="flex-row items-center py-3 border-b border-divider dark:border-dark-divider"
         >
@@ -71,6 +71,6 @@ export const CategoryRow = React.memo(function CategoryRow({ category, index, on
                     <Ionicons name="trash-outline" size={19} color={colors.error} />
                 </Pressable>
             </View>
-        </Animated.View>
+        </StyledAnimatedView>
     );
 });

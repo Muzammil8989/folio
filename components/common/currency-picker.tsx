@@ -14,13 +14,13 @@ import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller
 import Animated, {
   Easing,
   FadeIn,
-  FadeOut,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
 import { FlagIcon } from './flag-icon';
+import { StyledAnimatedView } from './styled-animated-view';
 import { ThemedText } from './themed-text';
 import { AppModal } from './app-modal';
 
@@ -153,7 +153,7 @@ export function CurrencyPicker({ value, onSelect, variant = 'card' }: CurrencyPi
       <AppModal visible={isVisible} animationType="none" transparent onRequestClose={closeModal}>
         <Animated.View style={[{ flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' }, backdropStyle]}>
           <Pressable style={{ flex: 1 }} onPress={closeModal} />
-          <Animated.View
+          <StyledAnimatedView
             style={[sheetStyle, {
               // Same reading column as the app on tablets / landscape.
               width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center',
@@ -253,10 +253,10 @@ export function CurrencyPicker({ value, onSelect, variant = 'card' }: CurrencyPi
             </View>
 
             {/* Results count */}
-            <Animated.View
+            <StyledAnimatedView
               key={activeTab}
+              // No exit animation: the old count would fade out on top of the new one.
               entering={FadeIn.duration(400).easing(Easing.bezier(0.25, 0.1, 0.25, 1))}
-              exiting={FadeOut.duration(200)}
               className="mb-3"
             >
               {/* text-xs = typography.fontSizes.xs (12px); font-semibold within token scale */}
@@ -266,7 +266,7 @@ export function CurrencyPicker({ value, onSelect, variant = 'card' }: CurrencyPi
               >
                 {filteredCurrencies.length} {activeTab === 'popular' ? 'popular' : ''} currencies
               </ThemedText>
-            </Animated.View>
+            </StyledAnimatedView>
 
             {/* Currency List */}
             <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
@@ -346,7 +346,7 @@ export function CurrencyPicker({ value, onSelect, variant = 'card' }: CurrencyPi
                 })
               )}
             </ScrollView>
-          </Animated.View>
+          </StyledAnimatedView>
         </Animated.View>
       </AppModal>
     </View>

@@ -30,7 +30,6 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import '../global.css';
-import '@/lib/nativewind-interop';
 
 import {
   DatabaseGate,

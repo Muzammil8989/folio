@@ -42,3 +42,4 @@ export type { BadgeTone } from './status-badge';
 export { ProgressBar } from './progress-bar';
 export { FieldError } from './field-error';
 export { FieldButton } from './field-button';
+export { StyledAnimatedView } from './styled-animated-view';
