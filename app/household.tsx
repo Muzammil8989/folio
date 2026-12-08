@@ -3,7 +3,8 @@ import {
     AppModal,
     EmptyState,
     Fab,
-    HeaderIconButton,
+    HeaderMenu,
+    type HeaderMenuItem,
     Rule,
     ScreenHeader,
     ThemedText,
@@ -207,37 +208,26 @@ export default function HouseholdScreen() {
         }
     };
 
+    // One menu instead of a row of buttons; what's offered depends on the budget's state.
+    const menuItems: HeaderMenuItem[] = [
+        ...(!config && !loading
+            ? [{ key: 'setup', label: 'Set up budget', icon: 'add-circle-outline' as const, onPress: () => setIncomeModalVisible(true) }]
+            : []),
+        ...(config
+            ? [{ key: 'export', label: 'Export as PDF or Excel', icon: 'share-outline' as const, onPress: () => setExportVisible(true) }]
+            : []),
+        { key: 'history', label: 'History', icon: 'time-outline' as const, onPress: () => router.push('/household-history') },
+    ];
+
     return (
         <View className="flex-1 bg-background dark:bg-dark-background">
 
             {/* Header stays put; only the content below it scrolls */}
             <View style={{ paddingTop: insets.top }}>
                 <ScreenHeader
-                    title="Household budget"
-                    subtitle="Track home expenses separately"
-                    right={
-                        <View className="flex-row items-center gap-2">
-                            {config && (
-                                <HeaderIconButton
-                                    icon="share-outline"
-                                    accessibilityLabel="Export this period as PDF or Excel"
-                                    onPress={() => setExportVisible(true)}
-                                />
-                            )}
-                            <HeaderIconButton
-                                icon="time-outline"
-                                accessibilityLabel="Household history"
-                                onPress={() => router.push('/household-history')}
-                            />
-                            {!config && !loading && (
-                                <HeaderIconButton
-                                    icon="add"
-                                    accessibilityLabel="Set up household budget"
-                                    onPress={() => setIncomeModalVisible(true)}
-                                />
-                            )}
-                        </View>
-                    }
+                    title="Household"
+                    subtitle="Your home budget"
+                    right={<HeaderMenu accessibilityLabel="Household options" items={menuItems} />}
                 />
             </View>
             {/* Single scroller: summary is the list header, expenses are virtualized rows */}

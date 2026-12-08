@@ -1,4 +1,5 @@
 import { CurrencyPicker, ThemedText } from '@/components/common';
+import { useLiveText } from '@/hooks/use-live-text';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { fonts } from '@/theme/typography';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,6 +16,7 @@ interface ProfileFormProps {
 
 export function ProfileForm({ name, onNameChange, currency, onCurrencyChange }: ProfileFormProps) {
     const colors = useThemeColors();
+    const [nameText, handleNameChange] = useLiveText(name, onNameChange);
     const [nameFocused, setNameFocused] = useState(false);
 
     return (
@@ -33,8 +35,8 @@ export function ProfileForm({ name, onNameChange, currency, onCurrencyChange }: 
                         />
                     </View>
                     <TextInput
-                        value={name}
-                        onChangeText={onNameChange}
+                        value={nameText}
+                        onChangeText={handleNameChange}
                         onFocus={() => setNameFocused(true)}
                         onBlur={() => setNameFocused(false)}
                         placeholder="Enter your full name"

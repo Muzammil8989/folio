@@ -19,6 +19,14 @@
 import React, { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+/**
+ * Stacking level of the overlay layer. Above the floating + button (zIndex
+ * 1001) and anything else on a screen, so a sheet never shares the screen with
+ * them. The privacy cover, lock screen and startup overlay sit higher still
+ * (see app/_layout.tsx).
+ */
+export const PORTAL_Z_INDEX = 2000;
+
 type Entry = { key: string; node: React.ReactNode };
 
 interface PortalActions {
@@ -61,7 +69,7 @@ export function PortalHost() {
   const entries = useContext(PortalEntriesContext);
   if (entries.length === 0) return null;
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="box-none" testID="portal-host">
+    <View style={[StyleSheet.absoluteFill, { zIndex: PORTAL_Z_INDEX }]} pointerEvents="box-none" testID="portal-host">
       {entries.map(e => (
         <React.Fragment key={e.key}>{e.node}</React.Fragment>
       ))}
