@@ -1,5 +1,5 @@
 import { EmptyState, Skeleton } from '@/components/common';
-import { BudgetWithSpend, useBudgets } from '@/features/budgets/hooks/use-budgets';
+import { BudgetWithSpend, useBudgets, useIncludeHousehold } from '@/features/budgets/hooks/use-budgets';
 import { useModalActions } from '@/providers/modal-context';
 import { useUser } from '@/features/user/context/user-context';
 import { useThemeColors } from '@/hooks/use-theme-colors';
@@ -50,6 +50,7 @@ export default function BudgetScreen() {
     const colors = useThemeColors();
     const { openModal, triggerRefresh } = useModalActions();
     const { budgets, loading, refresh } = useBudgets();
+    const { enabled: includeHousehold, toggle: toggleIncludeHousehold } = useIncludeHousehold();
 
     const [deletingBudget, setDeletingBudget] = useState<BudgetWithSpend | null>(null);
     const [isDeleting, setIsDeleting] = useState(false);
@@ -115,6 +116,8 @@ export default function BudgetScreen() {
                 currency={profile.currency}
                 showSummary={!loading && filteredBudgets.length > 0}
                 count={loading ? undefined : filteredBudgets.length}
+                includeHousehold={includeHousehold}
+                onToggleIncludeHousehold={toggleIncludeHousehold}
             />
 
             <ScrollView

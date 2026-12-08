@@ -11,6 +11,8 @@
  *   largest       the five biggest expenses
  *   budgets       each budget against its limit (this month, unfiltered)
  *   net worth     accounts + savings + investments + lent − owed, today
+ *
+ * A card at the top opens Household insights (the household budget's report).
  */
 
 import {
@@ -136,6 +138,30 @@ const FigureTile = React.memo(function FigureTile({
         >
             <StatFigure label={label} value={value} valueColor={valueColor} delta={delta} invertDelta={invertDelta} deltaCaption="vs before" />
         </View>
+    );
+});
+
+/** Opens Household insights: the household budget's own report. */
+const HouseholdInsightsCard = React.memo(function HouseholdInsightsCard() {
+    const colors = useThemeColors();
+    return (
+        <Pressable
+            onPress={() => { tick(); router.push('/household-insights' as Href); }}
+            accessibilityRole="button"
+            accessibilityLabel="Household insights"
+            accessibilityHint="Opens spending pace, categories and trends for your household budget"
+            className="mx-5 mt-4 flex-row items-center rounded-2xl border border-divider dark:border-dark-divider px-4 py-3"
+            style={({ pressed }) => ({ backgroundColor: pressed ? colors.backgroundAlt : colors.surface })}
+        >
+            <View className="w-10 h-10 rounded-full items-center justify-center mr-3" style={{ backgroundColor: colors.backgroundAlt }}>
+                <Ionicons name="home-outline" size={20} color={colors.primary} />
+            </View>
+            <View className="flex-1 mr-2">
+                <ThemedText type="label" numberOfLines={1}>Household insights</ThemedText>
+                <ThemedText type="caption" numberOfLines={1}>Pace, categories and trends for your home budget</ThemedText>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+        </Pressable>
     );
 });
 
@@ -377,6 +403,8 @@ export default function ReportsScreen() {
                     />
                 }
             >
+                <HouseholdInsightsCard />
+
                 {/* A reload failed but older figures are on screen: say so. */}
                 {!!error && !!data && !loading && (
                     <Animated.View

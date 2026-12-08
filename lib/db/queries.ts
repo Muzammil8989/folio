@@ -716,6 +716,35 @@ export async function getSpendByCategory(
 }
 
 /**
+ * Household expense spend per category for a period, in the same shape as
+ * getSpendByCategory. Transfers out of the household budget (moving money
+ * into an account) are not spending and are left out.
+ */
+export async function getHouseholdSpendByCategory(
+  startDate: string,
+  endDate: string
+): Promise<{ byCategory: Map<number, number>; total: number }> {
+  const db = getDb();
+  const rows = await db
+    .select({ category_id: householdExpenses.category_id, total: sum(householdExpenses.amount) })
+    .from(householdExpenses)
+    .where(and(
+      between(householdExpenses.date, startDate, endDate),
+      isNull(householdExpenses.linked_transaction_id),
+      sql`coalesce(${householdExpenses.notes}, '') not like ${`${HOUSEHOLD_TRANSFER_PREFIX}%`}`,
+    ))
+    .groupBy(householdExpenses.category_id);
+  const byCategory = new Map<number, number>();
+  let total = 0;
+  for (const r of rows) {
+    const value = Number(r.total) || 0;
+    if (r.category_id !== null) byCategory.set(r.category_id, value);
+    total += value;
+  }
+  return { byCategory, total };
+}
+
+/**
  * ACCOUNT QUERIES
  */
 

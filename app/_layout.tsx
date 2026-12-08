@@ -255,6 +255,7 @@ function RootLayoutContent() {
       '/recurring',
       '/household',
       '/household-history',
+      '/household-insights',
       '/loans',
       '/calculator',
       '/investments',
@@ -388,6 +389,7 @@ function RootLayoutContent() {
           <Stack.Screen name="household" options={opaqueContent} />
           <Stack.Screen name="household-history" options={opaqueContent} />
           <Stack.Screen name="household-period" options={opaqueContent} />
+          <Stack.Screen name="household-insights" options={opaqueContent} />
           <Stack.Screen name="loans" options={opaqueContent} />
           <Stack.Screen name="calculator" options={opaqueContent} />
           <Stack.Screen name="investments" options={opaqueContent} />

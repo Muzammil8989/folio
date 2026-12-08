@@ -25,6 +25,7 @@ import { confirmHouseholdIncome, deleteHouseholdExpenseWithLink, HouseholdExpens
 import { logger } from '@/lib/logger';
 import { toast } from '@/lib/toast';
 import { NotificationService } from '@/features/notifications/services/notification-service';
+import { useModalActions } from '@/providers/modal-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useCallback, useState } from 'react';
@@ -143,6 +144,12 @@ export default function HouseholdScreen() {
     const currencyCode = profile.currency;
 
     const { config, expenses, summary, periodRange, loading, refresh, incomeConfirmed } = useHousehold();
+    const { triggerRefresh } = useModalActions();
+    // Expenses can count against budgets (Budgets screen switch): tell other screens too.
+    const refreshAfterExpenseChange = useCallback(() => {
+        refresh();
+        triggerRefresh(['household']);
+    }, [refresh, triggerRefresh]);
     const [isConfirmingIncome, setIsConfirmingIncome] = useState(false);
 
     // A new month started with last month's income carried over: keep it as-is.
@@ -199,7 +206,7 @@ export default function HouseholdScreen() {
             await deleteHouseholdExpenseWithLink(deletingExpense);
             toast.success('Expense deleted');
             setDeletingExpense(null);
-            refresh();
+            refreshAfterExpenseChange();
         } catch (e) {
             logger.error('HouseholdScreen: delete failed', e);
             toast.error('Failed to delete expense');
@@ -352,7 +359,7 @@ export default function HouseholdScreen() {
             <AddExpenseModal
                 visible={addExpenseVisible}
                 onClose={() => { setAddExpenseVisible(false); setEditingExpense(null); }}
-                onSuccess={() => { setAddExpenseVisible(false); setEditingExpense(null); refresh(); }}
+                onSuccess={() => { setAddExpenseVisible(false); setEditingExpense(null); refreshAfterExpenseChange(); }}
                 editingExpense={editingExpense}
                 currencyCode={currencyCode}
                 periodStart={periodRange.start}
@@ -361,7 +368,7 @@ export default function HouseholdScreen() {
             <TransferModal
                 visible={transferVisible}
                 onClose={() => setTransferVisible(false)}
-                onSuccess={() => { setTransferVisible(false); refresh(); }}
+                onSuccess={() => { setTransferVisible(false); refresh(); triggerRefresh(['household', 'transactions', 'accounts']); }}
                 remaining={summary.remaining}
                 currencyCode={currencyCode}
             />

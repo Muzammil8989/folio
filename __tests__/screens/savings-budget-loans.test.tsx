@@ -126,6 +126,8 @@ describe('Budgets header', () => {
         overallPercent={130}
         currency="USD"
         showSummary
+        includeHousehold={false}
+        onToggleIncludeHousehold={jest.fn()}
         {...props}
       />
     );

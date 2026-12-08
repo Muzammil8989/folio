@@ -1,5 +1,6 @@
-import { getBudgetsWithDetails, getSpendByCategory } from '@/lib/db/queries';
+import { getBudgetsWithDetails, getHouseholdSpendByCategory, getSpendByCategory } from '@/lib/db/queries';
 import { getPeriodDateRange } from '@/lib/utils/date';
+import { BudgetSettings } from './budget-settings';
 
 export interface BudgetWithSpend {
     id: number;
@@ -20,6 +21,13 @@ type PeriodSpend = Awaited<ReturnType<typeof getSpendByCategory>>;
 
 const rangeKey = (r: PeriodRange) => `${r.startDate}|${r.endDate}`;
 
+/** Account spend plus household spend, per category and in total. */
+function mergeSpend(a: PeriodSpend, b: PeriodSpend): PeriodSpend {
+    const byCategory = new Map(a.byCategory);
+    for (const [id, value] of b.byCategory) byCategory.set(id, (byCategory.get(id) ?? 0) + value);
+    return { byCategory, total: a.total + b.total };
+}
+
 /**
  * Spend for each distinct period range: one grouped query per range (at most
  * four: daily/weekly/monthly/yearly) instead of one query per budget.
@@ -27,8 +35,15 @@ const rangeKey = (r: PeriodRange) => `${r.startDate}|${r.endDate}`;
  */
 export async function loadSpendByRange(ranges: PeriodRange[]) {
     const unique = new Map(ranges.map(r => [rangeKey(r), r]));
+    const includeHousehold = await BudgetSettings.getIncludeHousehold();
     const entries = await Promise.all(
-        [...unique].map(async ([key, r]) => [key, await getSpendByCategory(r.startDate, r.endDate)] as const)
+        [...unique].map(async ([key, r]) => {
+            const [main, household] = await Promise.all([
+                getSpendByCategory(r.startDate, r.endDate),
+                includeHousehold ? getHouseholdSpendByCategory(r.startDate, r.endDate) : null,
+            ]);
+            return [key, household ? mergeSpend(main, household) : main] as const;
+        })
     );
     const byRange = new Map<string, PeriodSpend>(entries);
     /** Its category's total, or every category's when the budget has none. */

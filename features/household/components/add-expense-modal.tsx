@@ -4,7 +4,8 @@ import { CalendarPicker, toLocalDateStr } from '@/components/common/calendar-pic
 import { CategoryChips } from '@/features/transactions/components/category-chips';
 import { useCategories } from '@/features/categories/hooks/use-categories';
 import { createHouseholdExpense, updateHouseholdExpense, type HouseholdExpenseWithCategory } from '@/lib/db/queries';
-import { NotificationService } from '@/features/notifications/services/notification-service';
+import { NotificationService, type BudgetAlertEntry } from '@/features/notifications/services/notification-service';
+import { BudgetSettings } from '@/features/budgets/services/budget-settings';
 import { logger } from '@/lib/logger';
 import { toast } from '@/lib/toast';
 import { POPULAR_CURRENCIES } from '@/features/user/services/user-service';
@@ -117,6 +118,15 @@ export function AddExpenseModal({ visible, onClose, onSuccess, editingExpense, c
             // Fire-and-forget: alert when this pushes the period past 80% / 100% of its income.
             const added = isEditing && editingExpense ? parsed - editingExpense.amount : parsed;
             NotificationService.checkHouseholdBudgetAlert(added, date).catch(() => {});
+            // Budgets too, when household expenses count against them.
+            BudgetSettings.getIncludeHousehold().then(include => {
+                if (!include) return;
+                const entries: BudgetAlertEntry[] = [{ categoryId: selectedCategoryId!, amount: parsed, date }];
+                if (isEditing && editingExpense?.category_id != null) {
+                    entries.push({ categoryId: editingExpense.category_id, amount: -editingExpense.amount, date: editingExpense.date });
+                }
+                return NotificationService.checkBudgetAlerts(entries);
+            }).catch(() => {});
             handleClose();
             onSuccess();
         } catch (e) {

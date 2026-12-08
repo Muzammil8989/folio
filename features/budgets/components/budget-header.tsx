@@ -1,8 +1,9 @@
 import { ProgressBar, Rule, ScreenHeader, SegmentedControl, ThemedText, type SegmentOption } from '@/components/common';
+import { Pressable } from '@/components/common/pressable';
 import { UserService } from '@/features/user/services/user-service';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import React from 'react';
-import { View } from 'react-native';
+import { Switch, View } from 'react-native';
 import { PeriodFilter, getProgressColor } from '../utils';
 
 interface BudgetHeaderProps {
@@ -18,6 +19,9 @@ interface BudgetHeaderProps {
     showSummary: boolean;
     /** Number of budgets in view, shown in the kicker. */
     count?: number;
+    /** Household expenses count against budgets. */
+    includeHousehold: boolean;
+    onToggleIncludeHousehold: () => void;
 }
 
 const PERIOD_OPTIONS: readonly SegmentOption<PeriodFilter>[] = [
@@ -39,6 +43,8 @@ export function BudgetHeader({
     currency,
     showSummary,
     count,
+    includeHousehold,
+    onToggleIncludeHousehold,
 }: BudgetHeaderProps) {
     const colors = useThemeColors();
     const overallColor = getProgressColor(overallPercent, colors);
@@ -59,6 +65,33 @@ export function BudgetHeader({
                 onChange={onPeriodChange}
                 className="mx-5"
             />
+
+            <Pressable
+                onPress={onToggleIncludeHousehold}
+                accessibilityRole="switch"
+                accessibilityLabel="Include household expenses"
+                accessibilityHint="Count household expenses against your budgets"
+                accessibilityState={{ checked: includeHousehold }}
+                className="flex-row items-center mx-5 mt-3"
+            >
+                <View className="flex-1 mr-3">
+                    <ThemedText type="defaultSemiBold" className="text-sm" numberOfLines={1}>
+                        Include household expenses
+                    </ThemedText>
+                    <ThemedText type="caption" numberOfLines={1}>
+                        {includeHousehold ? 'Household spending counts toward budgets' : 'Only account spending counts'}
+                    </ThemedText>
+                </View>
+                <Switch
+                    value={includeHousehold}
+                    onValueChange={onToggleIncludeHousehold}
+                    trackColor={{ false: colors.borderStrong, true: colors.primary }}
+                    thumbColor="#FFFFFF"
+                    // The row already announces the switch; avoid a duplicate stop.
+                    importantForAccessibility="no-hide-descendants"
+                    accessibilityElementsHidden
+                />
+            </Pressable>
 
             {showSummary && (
                 <View className="px-5 pt-5 pb-4">
